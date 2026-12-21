@@ -1,5 +1,5 @@
 import copy
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 import hashlib
 import json
 import os
@@ -33,6 +33,7 @@ GLOBAL_CLOSING = {}
 GLOBAL_TARGET = {}
 GLOBAL_REQMAP = {}
 GLOBAL_ATTEMPTS = {}
+GLOBAL_FAILURES = {}
 GLOBAL_RELEASE = {}
 RELEASE_MUTATIONS = 0
 RELEASES_SNAPSHOT = None
@@ -45,14 +46,38 @@ for key, release in S['releases'].items():
 
 
 def put(kind, key, value):
-    global RELEASE_MUTATIONS
+    global RELEASE_MUTATIONS, RELEASES_SNAPSHOT
     if kind == 'releases' and key not in S[kind]:
         RELEASE_INDEX.setdefault((value['ecosystem'], value['package']), set()).add(key)
     if kind in ('releases', 'yanks'):
         RELEASE_MUTATIONS += 1
         package_key = (value['ecosystem'], value['package'])
         RELEASE_GENERATION[package_key] = RELEASE_GENERATION.get(package_key, 0) + 1
-    S[kind][key] = copy.deepcopy(value)
+        # Keep an existing releases snapshot current incrementally instead
+        # of rebuilding (and re-parsing) every package's version list at the
+        # next plan. A snapshot is only present between plans; replace()
+        # clears it before bulk-loading.
+        if RELEASES_SNAPSHOT is not None:
+            _releases, _release_keys = RELEASES_SNAPSHOT[1], RELEASES_SNAPSHOT[2]
+            if kind == 'releases':
+                if key not in S[kind]:
+                    _parsed = parse_version(value['version'], package_key[0])
+                    _versions = _releases.setdefault(package_key, []); _parsed_list = _release_keys.setdefault(package_key, [])
+                    _pos = bisect_right(_parsed_list, _parsed)
+                    _versions.insert(_pos, value['version']); _parsed_list.insert(_pos, _parsed)
+            else:
+                _versions = _releases.get(package_key)
+                if _versions:
+                    _parsed = parse_version(value['version'], package_key[0]); _parsed_list = _release_keys[package_key]
+                    _pos = bisect_left(_parsed_list, _parsed)
+                    while _pos < len(_versions) and _parsed_list[_pos] == _parsed and _versions[_pos] != value['version']: _pos += 1
+                    if _pos < len(_versions) and _versions[_pos] == value['version']:
+                        del _versions[_pos]; del _parsed_list[_pos]
+            RELEASES_SNAPSHOT = (RELEASE_MUTATIONS, _releases, _release_keys)
+    # Stored values are never mutated in place afterwards (callers replace
+    # them with fresh dicts), so they can be kept by reference. This avoids
+    # deep-copying every record (and its history copy) on each write.
+    S[kind][key] = value
     if kind == 'history':
         history_kind, item, history_day = json.loads(key)
         HISTORY_INDEX.setdefault((history_kind, item), {})[history_day] = S[kind][key]
@@ -73,7 +98,7 @@ def replace(state):
     DB.execute('DELETE FROM records')
     RELEASE_INDEX.clear()
     RELEASES_SNAPSHOT = None
-    RELEASE_GENERATION.clear(); GLOBAL_CLOSING.clear(); GLOBAL_TARGET.clear(); GLOBAL_REQMAP.clear(); GLOBAL_ATTEMPTS.clear(); GLOBAL_RELEASE.clear(); HISTORY_INDEX.clear()
+    RELEASE_GENERATION.clear(); GLOBAL_CLOSING.clear(); GLOBAL_TARGET.clear(); GLOBAL_REQMAP.clear(); GLOBAL_ATTEMPTS.clear(); GLOBAL_FAILURES.clear(); GLOBAL_RELEASE.clear(); HISTORY_INDEX.clear()
     for k in KINDS:
         S[k] = {}
         for key, value in state[k].items():
@@ -415,7 +440,7 @@ def make_plan(b):
             versions.sort(key=lambda v: parse_version(v, eco))
         release_keys = {key: [parse_version(v, key[0]) for v in values] for key, values in releases.items()}
         RELEASES_SNAPSHOT = (RELEASE_MUTATIONS, releases, release_keys)
-    used = {}; slot_groups = set(); slot_count = 0; group_generation = 0
+    used = {}; slot_groups = set(); slot_count = 0; group_generation = 0; slot_group_log = []; relevant_ids = {}
     frozen = {f['deployment_id'] for f in S['freezes'].values() if f['from'] <= day <= f['until']}
     originals = {}; parsed_originals = {}
 
@@ -498,10 +523,11 @@ def make_plan(b):
             GLOBAL_TARGET[key] = (generation, target_cache[key])
         return target_cache[key]
 
-    candidates = []; equiv_ids = {}
+    candidates = []; equiv_ids = {}; dep_crit = {}; adv_factor = {}
+    _deps = S['deployments']; _advs = S['advisories']; _dow = day % 7
     for e in S['exposures'].values():
         did = e['deployment_id']
-        if did in frozen or day % 7 not in S['deployments'][did]['windows']: continue
+        if did in frozen or _dow not in _deps[did]['windows']: continue
         targets = target_versions(e)
         if not targets: continue
         # Advisories that admit the same ordered target versions lead to
@@ -510,7 +536,14 @@ def make_plan(b):
         equiv_key = (did, e['ecosystem'], e['package'], targets)
         eqid = equiv_ids.get(equiv_key)
         if eqid is None: eqid = len(equiv_ids); equiv_ids[equiv_key] = eqid
-        candidates.append((-weight(e, day), did, e['advisory_id'], e, targets, eqid, (did, e['ecosystem'], e['package'])))
+        crit = dep_crit.get(did)
+        if crit is None: crit = _deps[did]['criticality']; dep_crit[did] = crit
+        aid = e['advisory_id']; factor = adv_factor.get(aid)
+        if factor is None:
+            _a = _advs[aid]
+            factor = _a['severity'] * (10 if _a['exploited_day'] is not None and _a['exploited_day'] <= day else 1)
+            adv_factor[aid] = factor
+        candidates.append((-(crit * factor * (5 if day > e['fix_by'] else 1)), did, aid, e, targets, eqid, (did, e['ecosystem'], e['package'])))
     candidates.sort()
 
     def try_exposure(e, targets, max_added, relevant):
@@ -531,13 +564,14 @@ def make_plan(b):
             if signature in conflict_cache: return conflict_cache[signature]
             if did not in graph_cache:
                 order = {key: index for index, key in enumerate(original)}
-                incoming = {}
+                incoming = {}; original_reqmaps = {}
                 for key, v in original.items():
                     ec, name = key
-                    for dest_name in reqmap(ec, name, v):
+                    rm = reqmap(ec, name, v); original_reqmaps[key] = rm
+                    for dest_name in rm:
                         incoming.setdefault((ec, dest_name), set()).add(key)
-                graph_cache[did] = (order, incoming)
-            order, incoming = graph_cache[did]
+                graph_cache[did] = (order, incoming, original_reqmaps)
+            order, incoming, original_reqmaps = graph_cache[did]
             # Previously selected upgrades were validated when added. Only a
             # newly proposed upgrade or a requirement pointing at one can
             # introduce a new violation in this search state.
@@ -554,9 +588,12 @@ def make_plan(b):
             selected_incoming = selected_graph_cache[graph_key]
             for key in proposed: owners.update(selected_incoming.get(key, ()))
             for key in sorted(owners, key=order.__getitem__):
-                v = proposed.get(key, existing.get(key, original[key]))
                 ec, name = key
-                for dest_name, bounds in reqmap(ec, name, v).items():
+                if key in proposed or key in existing:
+                    v = proposed.get(key, existing.get(key)); owner_reqmap = reqmap(ec, name, v)
+                else:
+                    v = original[key]; owner_reqmap = original_reqmaps[key]
+                for dest_name, bounds in owner_reqmap.items():
                     dest = (ec, dest_name)
                     if key not in proposed and key not in existing and dest not in proposed and dest not in existing: continue
                     target_version = proposed.get(dest, existing.get(dest, original.get(dest)))
@@ -581,8 +618,12 @@ def make_plan(b):
                 search_cache[memo_key] = proposed
                 return proposed
             owner, destination = conflict
-            owner_version = proposed.get(owner, existing.get(owner, original[owner]))
-            requirement = reqmap(owner[0], owner[1], owner_version)[destination[1]]
+            _graph = graph_cache.get(did)
+            if owner not in proposed and owner not in existing and _graph is not None:
+                requirement = _graph[2][owner][destination[1]]
+            else:
+                owner_version = proposed.get(owner, existing.get(owner, original[owner]))
+                requirement = reqmap(owner[0], owner[1], owner_version)[destination[1]]
             dest_version = proposed.get(destination, existing.get(destination, original.get(destination)))
             for key in conflict:
                 if key not in original or key in proposed or key in existing: continue
@@ -621,23 +662,37 @@ def make_plan(b):
             if used_key in used: continue
             dep_selected = selected_keys.get(did, ())
             rel_entry = relevant_cache.get(did)
-            if rel_entry is None or rel_entry[0] != group_generation:
-                new_relevant = frozenset(g for g in slot_groups if (g[0], g[1]) in get_original(did))
-                # Canonicalize per deployment: reuse the previous object when
-                # the content is unchanged, so identity checks below are exact.
-                relevant = rel_entry[1] if rel_entry is not None and new_relevant == rel_entry[1] else new_relevant
-                relevant_cache[did] = (group_generation, relevant)
+            if rel_entry is None:
+                relevant = frozenset(g for g in slot_groups if (g[0], g[1]) in get_original(did))
+                relevant_id = relevant_ids.get((did, relevant))
+                if relevant_id is None: relevant_id = len(relevant_ids); relevant_ids[(did, relevant)] = relevant_id
+                relevant_cache[did] = (group_generation, relevant, relevant_id)
+            elif rel_entry[0] != group_generation:
+                # Slot groups only grow during a plan, so the relevant set
+                # only gains the groups added since it was last computed for
+                # this deployment. Reuse the same object (and id) when no
+                # intersecting group was added, which keeps the failure
+                # stamps below exact.
+                original = get_original(did)
+                added = [g for g in slot_group_log[rel_entry[0]:group_generation] if (g[0], g[1]) in original]
+                if added:
+                    relevant = rel_entry[1].union(added)
+                    relevant_id = relevant_ids.get((did, relevant))
+                    if relevant_id is None: relevant_id = len(relevant_ids); relevant_ids[(did, relevant)] = relevant_id
+                else:
+                    relevant = rel_entry[1]; relevant_id = rel_entry[2]
+                relevant_cache[did] = (group_generation, relevant, relevant_id)
             else:
-                relevant = rel_entry[1]
+                relevant = rel_entry[1]; relevant_id = rel_entry[2]
             # A failure recorded for this candidate stays a failure while its
             # deployment's selected upgrades and relevant slot groups are the
             # very same objects: remaining slots only shrink within a plan,
             # which can only prune the search further.
             stamp = failed_stamp.get(eqid)
-            if stamp is not None and stamp[0] is dep_selected and stamp[1] is relevant: continue
-            failure_key = (eqid, dep_selected, relevant)
+            if stamp is not None and stamp[0] is dep_selected and stamp[1] == relevant_id: continue
+            failure_key = (eqid, dep_selected, relevant_id)
             if failure_key in failed_attempts: continue
-            cache_key = (eqid, dep_selected, b['slots'] - slot_count, relevant)
+            cache_key = (eqid, dep_selected, b['slots'] - slot_count, relevant_id)
             if cache_key not in attempts:
                 base_key = (did, e['ecosystem'], e['package'], targets, dep_selected)
                 # Cross-plan memo: a search depends only on this deployment's
@@ -649,19 +704,37 @@ def make_plan(b):
                 if did not in dep_fingerprints:
                     dep_fingerprints[did] = (tuple(sorted(get_original(did).items())),
                                              tuple((pkg, RELEASE_GENERATION.get(pkg, 0)) for pkg in get_original(did)))
-                global_key = (base_key, b['slots'] - slot_count, relevant, dep_fingerprints[did],
-                              (e['ecosystem'], e['package'], RELEASE_GENERATION.get((e['ecosystem'], e['package']), 0)))
-                if global_key in GLOBAL_ATTEMPTS:
-                    cached_found = GLOBAL_ATTEMPTS[global_key]
-                    attempts[cache_key] = dict(cached_found) if cached_found is not None else None
+                remaining = b['slots'] - slot_count
+                target_generation = (e['ecosystem'], e['package'], RELEASE_GENERATION.get((e['ecosystem'], e['package']), 0))
+                # A failure proven with a given remaining-slot budget stays a
+                # failure with any smaller budget (the search tree only
+                # shrinks), so failures are memoized across plans by the
+                # largest budget they were proven at, without the budget in
+                # the key. Successes depend on the exact budget (a larger
+                # budget can find an earlier, costlier solution first), so
+                # they keep the exact-budget key in GLOBAL_ATTEMPTS.
+                failure_global_key = (base_key, relevant, dep_fingerprints[did], target_generation)
+                proven = GLOBAL_FAILURES.get(failure_global_key)
+                if proven is not None and proven >= remaining:
+                    attempts[cache_key] = None
                 else:
-                    attempts[cache_key] = try_exposure(e, targets, 30, relevant)
-                    GLOBAL_ATTEMPTS[global_key] = tuple(sorted(attempts[cache_key].items())) if attempts[cache_key] is not None else None
-                    # FIFO trim one entry at a time: clearing the whole cache
-                    # mid-plan would free tens of thousands of keys at once
-                    # and stall that request in garbage collection.
-                    while len(GLOBAL_ATTEMPTS) > 20000: GLOBAL_ATTEMPTS.pop(next(iter(GLOBAL_ATTEMPTS)))
-                if attempts[cache_key] is None: failed_attempts.add(failure_key); failed_stamp[eqid] = (dep_selected, relevant)
+                    global_key = (base_key, remaining, relevant, dep_fingerprints[did], target_generation)
+                    cached_found = GLOBAL_ATTEMPTS.get(global_key)
+                    if cached_found is not None:
+                        attempts[cache_key] = dict(cached_found)
+                    else:
+                        attempts[cache_key] = try_exposure(e, targets, 30, relevant_id)
+                        if attempts[cache_key] is not None:
+                            GLOBAL_ATTEMPTS[global_key] = tuple(sorted(attempts[cache_key].items()))
+                            # FIFO trim one entry at a time: clearing the whole
+                            # cache mid-plan would free tens of thousands of
+                            # keys at once and stall that request in garbage
+                            # collection.
+                            while len(GLOBAL_ATTEMPTS) > 20000: GLOBAL_ATTEMPTS.pop(next(iter(GLOBAL_ATTEMPTS)))
+                        else:
+                            if proven is None or remaining > proven: GLOBAL_FAILURES[failure_global_key] = remaining
+                            while len(GLOBAL_FAILURES) > 40000: GLOBAL_FAILURES.pop(next(iter(GLOBAL_FAILURES)))
+                if attempts[cache_key] is None: failed_attempts.add(failure_key); failed_stamp[eqid] = (dep_selected, relevant_id)
             found = attempts[cache_key]
             if found:
                 solution = (e['deployment_id'], found); break
@@ -673,7 +746,7 @@ def make_plan(b):
             group = (ec, name, v)
             if ec == 'plain' or group not in slot_groups:
                 slot_count += 1
-                if group not in slot_groups: slot_groups.add(group); group_generation += 1
+                if group not in slot_groups: slot_groups.add(group); group_generation += 1; slot_group_log.append(group)
             upgrades.append({'deployment_id': did, 'ecosystem': ec, 'package': name, 'version': v})
         selected_keys[did] = tuple(sorted((ec, name, v) for (ec, name), v in selected_by_dep[did].items()))
     plan = {'day': day, 'slots': b['slots'], 'upgrades': upgrades}
