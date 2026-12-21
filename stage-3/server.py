@@ -544,6 +544,30 @@ def make_plan(b):
             factor = _a['severity'] * (10 if _a['exploited_day'] is not None and _a['exploited_day'] <= day else 1)
             adv_factor[aid] = factor
         candidates.append((-(crit * factor * (5 if day > e['fix_by'] else 1)), did, aid, e, targets, eqid, (did, e['ecosystem'], e['package'])))
+    # Rank by value per slot rather than by the single exposure's weight. A
+    # deployment/package unit is anchored on its heaviest exposure's oldest
+    # closing version and is worth the weight of every exposure of the unit
+    # that version closes. Units of a shared-slot package (non-plain) that
+    # anchor on the same version share one slot, so they are worth their sum.
+    unit_top = {}
+    for item in candidates:
+        top = unit_top.get(item[6])
+        if top is None or (item[0], item[2]) < (top[0], top[2]): unit_top[item[6]] = item
+    unit_value = {}
+    for item in candidates:
+        ukey = item[6]
+        if unit_top[ukey][4][0] in item[4]: unit_value[ukey] = unit_value.get(ukey, 0) - item[0]
+    group_value = {}
+    for ukey, top in unit_top.items():
+        if ukey[1] != 'plain':
+            gkey = (ukey[1], ukey[2], top[4][0])
+            group_value[gkey] = group_value.get(gkey, 0) + unit_value[ukey]
+    ranked = []
+    for it in candidates:
+        ukey = it[6]
+        value = unit_value[ukey] if ukey[1] == 'plain' else group_value[(ukey[1], ukey[2], unit_top[ukey][4][0])]
+        ranked.append(((-value, it[0]),) + it[1:])
+    candidates = ranked
     candidates.sort()
 
     def try_exposure(e, targets, max_added, relevant):
