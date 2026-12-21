@@ -27,6 +27,8 @@ for kind, key, value in DB.execute('SELECT kind,id,value FROM records'):
         S[kind][key] = json.loads(value)
 S['meta'].setdefault('day', 0)
 RELEASE_INDEX = {}
+RELEASE_GENERATION = {}
+GLOBAL_CLOSING = {}
 for key, release in S['releases'].items():
     RELEASE_INDEX.setdefault((release['ecosystem'], release['package']), set()).add(key)
 
@@ -34,6 +36,9 @@ for key, release in S['releases'].items():
 def put(kind, key, value):
     if kind == 'releases' and key not in S[kind]:
         RELEASE_INDEX.setdefault((value['ecosystem'], value['package']), set()).add(key)
+    if kind in ('releases', 'yanks'):
+        package_key = (value['ecosystem'], value['package'])
+        RELEASE_GENERATION[package_key] = RELEASE_GENERATION.get(package_key, 0) + 1
     S[kind][key] = copy.deepcopy(value)
     DB.execute('INSERT OR REPLACE INTO records VALUES (?,?,?)', (kind, key, json.dumps(value, separators=(',', ':'))))
     if HISTORY_DAY is not None and kind in HISTORY_KINDS:
@@ -50,6 +55,7 @@ def delete(kind, key):
 def replace(state):
     DB.execute('DELETE FROM records')
     RELEASE_INDEX.clear()
+    RELEASE_GENERATION.clear(); GLOBAL_CLOSING.clear()
     for k in KINDS:
         S[k] = {}
         for key, value in state[k].items():
@@ -387,7 +393,7 @@ def make_plan(b):
     used = {}; slot_groups = set(); slot_count = 0
     frozen = {f['deployment_id'] for f in S['freezes'].values() if f['from'] <= day <= f['until']}
     originals = {did: {(p['ecosystem'], p['package']): p['version'] for p in dep['packages']} for did, dep in S['deployments'].items()}
-    release_cache = {}; compatible_cache = {}; target_cache = {}; conflict_cache = {}; search_cache = {}; graph_cache = {}
+    release_cache = {}; compatible_cache = {}; target_cache = {}; closing_cache = {}; conflict_cache = {}; search_cache = {}; graph_cache = {}; selected_graph_cache = {}
     selected_by_dep = {}; selected_keys = {}
 
     def cached_release(ec, name, value):
@@ -399,8 +405,23 @@ def make_plan(b):
         key = (e['advisory_id'], e['version'])
         if key not in target_cache:
             eco = e['ecosystem']; current = parse_version(e['version'], eco)
-            advisory = S['advisories'][e['advisory_id']]
-            target_cache[key] = tuple(v for v in releases.get((eco, e['package']), ()) if current < parse_version(v, eco) and not matches(v, advisory))
+            aid = e['advisory_id']
+            if aid not in closing_cache:
+                package_key = (eco, e['package']); generation = RELEASE_GENERATION.get(package_key, 0)
+                cached = GLOBAL_CLOSING.get(aid)
+                if cached is None or cached[0] != generation:
+                    advisory = S['advisories'][aid]
+                    bounds = [(parse_version(r['introduced'], eco) if r['introduced'] is not None else None,
+                               parse_version(r['fixed'], eco) if r['fixed'] is not None else None)
+                              for r in advisory['ranges']]
+                    closing = []
+                    for v in releases.get(package_key, ()):
+                        parsed = parse_version(v, eco)
+                        if not any((lo is None or not parsed < lo) and (hi is None or parsed < hi) for lo, hi in bounds):
+                            closing.append((v, parsed))
+                    cached = (generation, closing); GLOBAL_CLOSING[aid] = cached
+                closing_cache[aid] = cached[1]
+            target_cache[key] = tuple(v for v, parsed in closing_cache[aid] if current < parsed)
         return target_cache[key]
 
     candidates = sorted((e for e in S['exposures'].values()
@@ -445,11 +466,17 @@ def make_plan(b):
             # introduce a new violation in this search state.
             owners = set(proposed)
             for key in proposed: owners.update(incoming.get(key, ()))
-            for key, v in existing.items():
-                ec, name = key
-                release = cached_release(ec, name, v)
-                if any((ec, req['package']) in proposed for req in (release or {}).get('requires', [])):
-                    owners.add(key)
+            graph_key = (did, selected_keys.get(did, ()))
+            if graph_key not in selected_graph_cache:
+                selected_incoming = {}
+                for key, v in existing.items():
+                    ec, name = key
+                    release = cached_release(ec, name, v)
+                    for req in (release or {}).get('requires', []):
+                        selected_incoming.setdefault((ec, req['package']), set()).add(key)
+                selected_graph_cache[graph_key] = selected_incoming
+            selected_incoming = selected_graph_cache[graph_key]
+            for key in proposed: owners.update(selected_incoming.get(key, ()))
             for key in sorted(owners, key=order.__getitem__):
                 v = selected.get(key, original[key])
                 ec, name = key; release = cached_release(ec, name, v)
@@ -467,7 +494,8 @@ def make_plan(b):
             return None
 
         def search(proposed, seen):
-            if len(proposed) > max_added or cost(proposed) > b['slots']: return None
+            proposed_cost = cost(proposed)
+            if len(proposed) > max_added or proposed_cost > b['slots']: return None
             marker = tuple(sorted(proposed.items()))
             memo_key = (did, selected_keys.get(did, ()), marker, slot_count, groups_key)
             if memo_key in search_cache: return search_cache[memo_key]
@@ -477,12 +505,24 @@ def make_plan(b):
             if conflict is None:
                 search_cache[memo_key] = proposed
                 return proposed
+            owner, destination = conflict
+            chosen = dict(existing); chosen.update(proposed)
+            owner_version = chosen.get(owner, original[owner])
+            owner_release = cached_release(owner[0], owner[1], owner_version)
+            requirement = next(r for r in owner_release.get('requires', []) if r['package'] == destination[1])
+            dest_version = chosen.get(destination, original.get(destination))
             for key in conflict:
                 if key not in original or key in proposed or key in existing: continue
                 ec, name = key
                 for v in releases.get(key, ()):
-                    if cost(proposed) >= b['slots'] and (ec == 'plain' or (ec, name, v) not in slot_groups): continue
+                    if proposed_cost >= b['slots'] and (ec == 'plain' or (ec, name, v) not in slot_groups): continue
                     if parse_version(original[key], ec) < parse_version(v, ec):
+                        if key == destination:
+                            if owner in chosen and not matches(v, {'ecosystem': ec, 'ranges': [requirement['range']]}): continue
+                        else:
+                            replacement = cached_release(ec, name, v)
+                            revised = next((r for r in replacement.get('requires', []) if r['package'] == destination[1]), None)
+                            if revised is not None and (dest_version is None or (destination in chosen and not matches(dest_version, {'ecosystem': ec, 'ranges': [revised['range']]}))): continue
                         result = search(proposed | {key: v}, seen)
                         if result is not None:
                             search_cache[memo_key] = result
@@ -497,7 +537,7 @@ def make_plan(b):
         return None
 
     # Repeat the ranked walk after each change until no feasible closure remains.
-    attempts = {}
+    attempts = {}; failed_attempts = set()
     full_candidates = None
     while True:
         solution = None
@@ -511,9 +551,14 @@ def make_plan(b):
             dep_selected = selected_keys.get(did, ())
             # Advisories that admit the same ordered target versions lead to
             # exactly the same constraint search for this deployment/package.
-            cache_key = (did, e['ecosystem'], e['package'], target_versions(e), dep_selected, slot_count, groups_key)
+            base_key = (did, e['ecosystem'], e['package'], target_versions(e), dep_selected)
+            relevant = frozenset(g for g in slot_groups if (g[0], g[1]) in originals[did])
+            failure_key = (base_key, relevant)
+            if failure_key in failed_attempts: continue
+            cache_key = (base_key, slot_count, groups_key)
             if cache_key not in attempts:
                 attempts[cache_key] = try_exposure(e, 30)
+                if attempts[cache_key] is None: failed_attempts.add(failure_key)
             found = attempts[cache_key]
             if found:
                 solution = (e['deployment_id'], found); break

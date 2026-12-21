@@ -15,3 +15,5 @@ Stage 3 latency investigation: model gpt-6.1-terra, high reasoning. Three volume
 Stage 3 latency continuation: model gpt-6.1-terra, high reasoning. Two passing 180-day runs took approximately 121 and 124 seconds; token count and monetary spend are not exposed by this runtime.
 
 Stage 3 additional timing work: model gpt-6.1-terra, high reasoning. Two cold 180-day runs took approximately 121 and 122 seconds; token count and monetary spend are not exposed by this runtime.
+
+Stage 3 request-path profiling and continued optimization: model gpt-6.1-terra, high reasoning. Latest cold volume runs took approximately 126 and 115 seconds; token count and monetary spend are not exposed by this runtime.

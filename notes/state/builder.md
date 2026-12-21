@@ -1,9 +1,9 @@
 # Builder state
 
 Task: Stage 3 planning latency fix on branch `stage-3-impl`.
-Last verified revision: source in accompanying commit based on `1fef1a69f9ac0d32415a400a283b91294e90fef3`. Corrected functional checks passed 6/6. Two cold 180-day volume runs passed, with maximum plan latency 486.09 ms and 428.244 ms and unchanged loss 1481679137.
-Open items: independent verifier verdict. The first volume run was only 13.91 ms under the gate, so timing margin remains narrow and the requested sub-400 ms target was not achieved. The inherited Stage 1 checksum provenance limitation remains.
-Next action: lead hands this revision and timing results to the verifier for recheck.
+Last verified revision: source in accompanying commit based on `cc011f2e95c37fdd28eb984fec12b7ed1a8452cf`. Corrected functional checks passed 6/6; two latest cold 180-day runs preserved loss 1481679137 but had maximum plan latency 529.503 ms and 328.974 ms.
+Open items: the 500 ms timing gate failed in one of two cold runs; requested repeatable sub-300 ms headroom is not established. The inherited Stage 1 checksum provenance limitation remains.
+Next action: continue profiling and optimizing the complete request path before requesting a passing verdict.
 
 Model: teams own deployments; deployments have current scan and configuration. Releases and advisories are feed records. An exposure exists for each matching deployment/advisory pair, retaining its opening day while the match persists. Plans select upgrades without changing scans. Caller identities own rotating tokens and idempotency records. Accepted commands advance the logical day; reset/import replace state atomically.
 
