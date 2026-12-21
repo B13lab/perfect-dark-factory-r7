@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM pypy:3.10-slim
 WORKDIR /app
 COPY server.py dashboard.html /app/
 ENV PYTHONUNBUFFERED=1

@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 LOCK = threading.RLock()
 os.makedirs('/data', exist_ok=True)
 DB = sqlite3.connect('/data/exposure.sqlite3', check_same_thread=False)
-DB.execute('PRAGMA journal_mode=WAL')
+DB.execute('PRAGMA journal_mode=WAL').fetchall()
 DB.execute('PRAGMA synchronous=FULL')
 DB.execute('CREATE TABLE IF NOT EXISTS records (kind TEXT, id TEXT, value TEXT, PRIMARY KEY(kind,id))')
 DB.commit()
@@ -384,17 +384,30 @@ def make_plan(b):
         if key not in S['yanks']: releases.setdefault((r['ecosystem'], r['package']), []).append(r['version'])
     for (eco, name), versions in releases.items():
         versions.sort(key=lambda v: parse_version(v, eco))
-    candidates = sorted(S['exposures'].values(), key=lambda e: (-weight(e, day), e['deployment_id'], e['advisory_id']))
     used = {}; slot_groups = set(); slot_count = 0
     frozen = {f['deployment_id'] for f in S['freezes'].values() if f['from'] <= day <= f['until']}
     originals = {did: {(p['ecosystem'], p['package']): p['version'] for p in dep['packages']} for did, dep in S['deployments'].items()}
-    release_cache = {}; compatible_cache = {}; target_cache = {}; conflict_cache = {}; search_cache = {}
+    release_cache = {}; compatible_cache = {}; target_cache = {}; conflict_cache = {}; search_cache = {}; graph_cache = {}
     selected_by_dep = {}; selected_keys = {}
 
     def cached_release(ec, name, value):
         key = (ec, name, value)
         if key not in release_cache: release_cache[key] = find_release(ec, name, value)[1]
         return release_cache[key]
+
+    def target_versions(e):
+        key = (e['advisory_id'], e['version'])
+        if key not in target_cache:
+            eco = e['ecosystem']; current = parse_version(e['version'], eco)
+            advisory = S['advisories'][e['advisory_id']]
+            target_cache[key] = [v for v in releases.get((eco, e['package']), ()) if current < parse_version(v, eco) and not matches(v, advisory)]
+        return target_cache[key]
+
+    candidates = sorted((e for e in S['exposures'].values()
+                         if e['deployment_id'] not in frozen
+                         and day % 7 in S['deployments'][e['deployment_id']]['windows']
+                         and target_versions(e)),
+                        key=lambda e: (-weight(e, day), e['deployment_id'], e['advisory_id']))
 
     def try_exposure(e, max_added):
         dep = S['deployments'][e['deployment_id']]; did = e['deployment_id']; eco = e['ecosystem']
@@ -410,23 +423,40 @@ def make_plan(b):
         if target in existing: return None
 
         def cost(proposed):
-            groups = set(slot_groups); n = slot_count
-            for (ec, name), v in proposed.items():
-                group = (ec, name, v)
-                if ec == 'plain' or group not in groups: n += 1; groups.add(group)
-            return n
+            return slot_count + sum(ec == 'plain' or (ec, name, v) not in slot_groups
+                                    for (ec, name), v in proposed.items())
 
         def broken(proposed):
             selected = dict(existing); selected.update(proposed)
             signature = (did, tuple(sorted(selected.items())))
             if signature in conflict_cache: return conflict_cache[signature]
-            versions = dict(original); versions.update(selected)
-            for key, v in versions.items():
+            if did not in graph_cache:
+                order = {key: index for index, key in enumerate(original)}
+                incoming = {}
+                for key, v in original.items():
+                    ec, name = key
+                    release = cached_release(ec, name, v)
+                    for req in (release or {}).get('requires', []):
+                        incoming.setdefault((ec, req['package']), set()).add(key)
+                graph_cache[did] = (order, incoming)
+            order, incoming = graph_cache[did]
+            # Previously selected upgrades were validated when added. Only a
+            # newly proposed upgrade or a requirement pointing at one can
+            # introduce a new violation in this search state.
+            owners = set(proposed)
+            for key in proposed: owners.update(incoming.get(key, ()))
+            for key, v in existing.items():
+                ec, name = key
+                release = cached_release(ec, name, v)
+                if any((ec, req['package']) in proposed for req in (release or {}).get('requires', [])):
+                    owners.add(key)
+            for key in sorted(owners, key=order.__getitem__):
+                v = selected.get(key, original[key])
                 ec, name = key; release = cached_release(ec, name, v)
                 for req in (release or {}).get('requires', []):
                     dest = (ec, req['package'])
                     if key not in selected and dest not in selected: continue
-                    target_version = versions.get(dest)
+                    target_version = selected.get(dest, original.get(dest))
                     match_key = (ec, name, v, req['package'], target_version)
                     if match_key not in compatible_cache:
                         compatible_cache[match_key] = target_version is not None and matches(target_version, {'ecosystem': ec, 'ranges': [req['range']]})
@@ -460,11 +490,7 @@ def make_plan(b):
             search_cache[memo_key] = None
             return None
 
-        cache_key = (e['advisory_id'], e['version'])
-        if cache_key not in target_cache:
-            current = parse_version(original[target], eco)
-            target_cache[cache_key] = [v for v in releases.get(target, ()) if current < parse_version(v, eco) and not matches(v, advisory)]
-        for v in target_cache[cache_key]:
+        for v in target_versions(e):
             if slot_count >= b['slots'] and (eco, e['package'], v) not in slot_groups: continue
             result = search({target: v}, set())
             if result is not None: return result
@@ -472,10 +498,14 @@ def make_plan(b):
 
     # Repeat the ranked walk after each change until no feasible closure remains.
     attempts = {}
+    full_candidates = None
     while True:
         solution = None
         groups_key = frozenset(slot_groups)
-        for e in candidates:
+        if slot_count >= b['slots'] and full_candidates is None:
+            shared_packages = {(ec, name) for ec, name, _ in slot_groups if ec != 'plain'}
+            full_candidates = [e for e in candidates if (e['ecosystem'], e['package']) in shared_packages]
+        for e in candidates if full_candidates is None else full_candidates:
             did = e['deployment_id']
             if (did, e['ecosystem'], e['package']) in used: continue
             dep_selected = selected_keys.get(did, ())

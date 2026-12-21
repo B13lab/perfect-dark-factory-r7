@@ -11,3 +11,5 @@ Stage 3 partial implementation: model gpt-6.1-terra, high reasoning. Token count
 Stage 3 continuation and checks: model gpt-6.1-terra, high reasoning. Token count, elapsed time and monetary spend are not exposed by this runtime.
 
 Stage 3 latency investigation: model gpt-6.1-terra, high reasoning. Three volume attempts took approximately 171, 163 and 111 seconds; the first stopped at day 113, and the later runs reached day 180. Token count and monetary spend are not exposed by this runtime.
+
+Stage 3 latency continuation: model gpt-6.1-terra, high reasoning. Two passing 180-day runs took approximately 121 and 124 seconds; token count and monetary spend are not exposed by this runtime.
