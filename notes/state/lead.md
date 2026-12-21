@@ -10,10 +10,13 @@ Build the Exposure service in C:\df\r7\perfect-dark-factory (WSL: /mnt/c/df/r7/p
 - Stage specs: C:\df\spec\stage-1.md .. stage-4.md. Open a stage file only when the previous stage is locked. Read current stage in full before planning; paste full text of stage into every handoff.
 
 ## Current status
-- Stage 1: builder implementation d0c9d6e2cbcfaf832a59a037e39a3be1b10af100; verifier baseline verdict PASS posted (official checker stage 1 pass 8/8, independent suite 22/22 twice, slowest 97.73 ms, SIGKILL durability and 50 concurrency passed). Verifier notes branch stage-1-verdict 75e02458fd0140bfd2f8b34a93491fb4bda6eed0 merged into integration branch stage-1-integrated with lead notes update. Next: ask verifier for final PASS on the integrated revision, then fast-forward main and tag stage-1-locked.
-- Stages 2-4: locked, not opened.
+- Stage 1: PASSED and LOCKED. Final PASS revision 48126b1b70d0e82dd2e42ced18f4e19bd9d46569; main and tag stage-1-locked both at 48126b1b70d0e82dd2e42ced18f4e19bd9d46569. Official checker stage 1 pass (8/8); independent suite 22/22 twice; slowest 97.73 ms; SIGKILL durability and 50 concurrency passed.
+- Stage 2: spec read in full. Next: verifier prepares Stage 2 requirements registry and checks (prep) before builder copies stage-1/ to stage-2/ and extends it.
+- Stages 3-4: locked, not opened.
 
 ## Decisions
 - Stage 1 prep merged fast-forward from stage-1-prep into main (lead merge).
 - Builder implements stage-1/ only; no strategy candidates on stages 1-2.
-- Stage 1 integrated revision prepared on branch stage-1-integrated (base 75e02458fd0140bfd2f8b34a93491fb4bda6eed0 + lead notes commit); final verdict requested before main fast-forward and stage-1-locked tag.
+- Stage 1 integrated revision ebcae38babc0e443fc6045b165143872a23c5260 + verifier final notes commit 48126b1b70d0e82dd2e42ced18f4e19bd9d46569 passed final verdict; main fast-forwarded to 48126b1b... and tagged stage-1-locked (both hashes equal).
+- Non-blocking NOTE S1-066 export checksum kept as-is.
+- Stage 2 work order: verifier prep first (registry + checks, including browser UI checks at desktop/phone width with screenshots and keyboard/contrast inspection), then builder copies stage-1/ to stage-2/ and implements Stage 2 changes there, then verifier baseline verdict, then verifier final verdict on integrated revision (no strategist record on Stage 2; candidate budget zero on stages 1-2), then ff main and tag stage-2-locked.
