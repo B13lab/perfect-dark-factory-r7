@@ -434,3 +434,35 @@ Source files inspected: `harness/cli.py`, `harness/plugin.py`, `challenges/expos
   - `dense_deps`: `loss=2783258542`, `requests_timed=7289`, slowest `302.144 ms` (`POST /plans`), `over_0.5s=0`, `over_1.0s=0`
   - **Aggregate validation total loss:** **`8806272792`** | **Max request across all 4 profiles:** **`302.144 ms`** (`over_0.5s_total=0`, `over_1.0s_total=0`).
 - **Non-blocking NOTE retained:** `S1-066` unkeyed SHA-256 export checksum.
+
+## Stage 3 Strategist Candidate Measurements (validation set; non-final)
+
+Baseline reference: `40c7f4343641976620e269ca87717a68110c47f8` (verifier notes `c38c7e220509f622356cba05638b4ac49f1da06b`), `validation` `TOTAL_LOSS=8806272792`, `standard=1996199150`, `shared=1627028676`, `staggered=2399786424`, `dense_deps=2783258542`, max `302.144 ms` (`over_0.5s_total=0`). Held-out set untouched and unrevealed.
+
+### Candidate 1 — `strategist-s3-cand1-deferral` (`ceaff9d4313320f71b7d07d3474e5b7ee468149e`, code `d328f26559eced9723abceb152150b99190d6bf6`)
+- **Diff audit vs `40c7f434` (`stage-3/server.py` only):** Plan walk order only (deferral cost up to next non-frozen window day, capped +14d); Rules 3/4 and dependency search untouched.
+- **Independent suite (`verify_stage3_corrected.py --mode all`, fresh `--cpus 2 --memory 3g`, `SIGKILL` before volume):** **`10/10 PASS`**, `loss=1472772836` (`-8906301` vs baseline `1481679137`), `requests_timed=8839`, slowest `213.969 ms` (`POST /plans`, day 136), `over_0.5s=0`, `over_1.0s=0`, total volume ms `127483.87`. (`C:\df\r7\work\verify-s3-cand1-ceaff9d4\verify-stage3-all.json`)
+- **Validation loss (paired vs `40c7f434`, `n=4` profiles; `C:\df\r7\work\scorer-s3-cand1-ceaff9d4\validation.json`):**
+  - `standard`: `1931900504` (`-64298646`, `-3.22%`, max `175.521 ms`, `over_0.5s=0`)
+  - `shared`: `1593688244` (`-33340432`, `-2.05%`, max `96.202 ms`, `over_0.5s=0`)
+  - `staggered`: `2354699170` (`-45087254`, `-1.88%`, max `186.385 ms`, `over_0.5s=0`)
+  - `dense_deps`: `2771954852` (`-11303690`, `-0.41%`, max `354.172 ms`, `over_0.5s=0`)
+  - **Total:** `8652242770` (`-154030022 ± 44350457 SE`, `-1.75%`)
+  - **Mean delta:** **`-38507506 ± 11087614 SE`** (`-1.89% ± 0.58% SE`, `|mean|/SE = 3.47`, **> 2 SE**)
+  - **Leave-best-out (`standard` dropped):** **`-29910459 ± 9902118 SE`** (`|mean|/SE = 3.02`, **stays better**)
+  - **Largest single loss:** `dense_deps = 2771954852`
+  - **Latency:** **PASS** (max `354.172 ms`, `over_0.5s_total=0`, `over_1.0s_total=0`)
+
+### Candidate 2 — `strategist-s3-cand2-groupvalue` (`14e5577dc059361f257fa58266c6c6d5a1723d97`, code `d24c52c513af86e0474b97f16a4702a19162677b`)
+- **Diff audit vs `40c7f434` (`stage-3/server.py` only):** Plan walk order only (unit and shared-slot group value sums); Rules 3/4 and dependency search untouched.
+- **Independent suite (`verify_stage3_corrected.py --mode all`, fresh `--cpus 2 --memory 3g`, `SIGKILL` before volume):** **`10/10 PASS`**, `loss=1429950645` (`-51728492` vs baseline `1481679137`), `requests_timed=10353`, slowest **`476.958 ms`** (`POST /plans`, day 177), `over_0.5s=0`, `over_1.0s=0`, total volume ms `174438.17`. (`C:\df\r7\work\verify-s3-cand2-14e5577d\verify-stage3-all.json`)
+- **Validation loss (paired vs `40c7f434`, `n=4` profiles; merged `C:\df\r7\work\scorer-s3-cand2-14e5577d\validation.json`):**
+  - `standard`: `1617483228` (`-378715922`, `-18.97%`, max `341.959 ms`, `over_0.5s=0`)
+  - `shared`: `1230529862` (`-396498814`, `-24.37%`, max `365.672 ms`, `over_0.5s=0`)
+  - `staggered`: `1834310622` (`-565475802`, `-23.56%`, max `380.869 ms`, `over_0.5s=0`)
+  - `dense_deps`: `2705038885` (`-78219657`, `-2.81%`, max **`586.044 ms`**, **`over_0.5s=2`**, `over_1.0s=0`)
+  - **Total:** `7387362597` (`-1418910195 ± 405284626 SE`, `-16.11%`)
+  - **Mean delta:** **`-354727549 ± 101321157 SE`** (`-17.43% ± 5.02% SE`, `|mean|/SE = 3.50`, **> 2 SE**)
+  - **Leave-best-out (`staggered` dropped):** **`-284478131 ± 103256923 SE`** (`|mean|/SE = 2.76`, **stays better**)
+  - **Largest single loss:** `dense_deps = 2705038885`
+  - **Latency:** **500 ms half-limit breached** on `validation:dense_deps` (`586.044 ms`, `over_0.5s=2`, `over_1.0s=0`); razor-thin `23 ms` margin on volume fixture (`476.958 ms`). Needs latency optimization before freeze if keeping the `500 ms` gate.

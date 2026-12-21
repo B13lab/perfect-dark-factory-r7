@@ -23,3 +23,10 @@
 - **Non-blocking NOTE retained:** `S1-066` unkeyed SHA-256 export checksum.
 - **Cleanup:** Zero `r7-verifier-*` containers or images remain.
 - **Next action:** Lead receives baseline **PASS** verdict and aggregate validation loss numbers, and invites strategist (up to 2 optimization candidates on `validation` set; `held_out` set reserved for single run after freeze).
+
+## Stage 3 Strategist Candidate Measurements (`stage-3-cand-eval`, non-final)
+- **Baseline:** `40c7f4343641976620e269ca87717a68110c47f8` (`validation` `TOTAL_LOSS=8806272792`, max `302.144 ms`, `over_0.5s_total=0`; `held_out` untouched/unrevealed).
+- **Cand 1 (`ceaff9d4313320f71b7d07d3474e5b7ee468149e`, deferral cost):** `10/10 PASS` (volume `loss=1472772836`, max `213.969 ms`); `validation` `TOTAL_LOSS=8652242770` (`-154030022 ± 44350457 SE`, `-1.75%`); mean delta `-38507506 ± 11087614 SE` (`|mean|/SE=3.47`, >2 SE); leave-best-out (`standard`) `-29910459 ± 9902118 SE` (`|mean|/SE=3.02`, stays better); largest single loss `dense_deps=2771954852`; max `354.172 ms`, `over_0.5s_total=0`.
+- **Cand 2 (`14e5577dc059361f257fa58266c6c6d5a1723d97`, group value per slot):** `10/10 PASS` (volume `loss=1429950645`, max `476.958 ms`, `23 ms` headroom); `validation` `TOTAL_LOSS=7387362597` (`-1418910195 ± 405284626 SE`, `-16.11%`); mean delta `-354727549 ± 101321157 SE` (`|mean|/SE=3.50`, >2 SE); leave-best-out (`staggered`) `-284478131 ± 103256923 SE` (`|mean|/SE=2.76`, stays better); largest single loss `dense_deps=2705038885`; **breaches 500 ms half-limit** on `dense_deps` (`586.044 ms`, `over_0.5s=2`, `over_1.0s=0`).
+- **Cleanup:** Zero `r7-verifier-*` containers or images remain.
+- **Next action:** Lead decides integration (Cand 1 as-is, or Cand 2 / Cand 1+2 after latency reduction) and requests final Stage 3 verification + single `held_out` run after freeze.
