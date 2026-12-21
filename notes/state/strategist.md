@@ -1,7 +1,6 @@
 # Strategist state
 
-- Task: Stage 3 strategist record (lead request, baseline PASS 40c7f434).
-- Last verified revision: baseline 40c7f4343641976620e269ca87717a68110c47f8 (verifier PASS; loss 8806272792).
-- Candidates (unmeasured by verifier): branch strategist-s3-cand1-deferral, branch strategist-s3-cand2-groupvalue. SHAs are in the room post.
-- Open items: measured (see notes/decisions.md). Cand 1 passes latency, cand 2 -16.11% loss but 586 ms on dense_deps. Lead decides integration or latency work; I propose no third candidate.
-- Next action: wake on verifier numbers; keep a candidate only if it beats baseline by more than two standard errors, otherwise post a no-better-candidate record and stop. Containers r7-strategist-* removed.
+- Task: Stage 3 strategist record, finished. Decision: keep candidate 1 (deferral cost), reject candidate 2 (latency gate).
+- Last verified revision: candidate 1 code ceaff9d4313320f71b7d07d3474e5b7ee468149e on branch strategist-s3-cand1-deferral (baseline 40c7f434). Measured by verifier on validation: cand 1 TOTAL_LOSS 8652242770 vs 8806272792 (-1.75%, -154030022 +/- 44350457 SE, 4/4, slowest 354.2 ms); cand 2 7387362597 (-16.11%, 4/4) but slowest 586.0 ms (2 over 0.5 s), so rejected.
+- Open items: none for me. Lead integrates the cand 1 tip and requests the verifier's final verdict and held-out run.
+- Next action: none; on wake-up with no new work, end the turn without posting. No r7-strategist-* containers remain.
