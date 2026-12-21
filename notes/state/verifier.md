@@ -1,11 +1,13 @@
 # Verifier state
 
-- **Task:** Stage 1 final verdict (integrated revision `ebcae38babc0e443fc6045b165143872a23c5260`, finalized on `stage-1-final`)
-- **Verdict:** Final **PASS** (Stage 1 — notes-only follow-up to baseline PASS on `d0c9d6e2cbcfaf832a59a037e39a3be1b10af100`; non-blocking NOTE on S1-066 unkeyed export checksum retained)
-- **Last verified implementation revision:** `d0c9d6e2cbcfaf832a59a037e39a3be1b10af100` (empty diff across `stage-1/`..`stage-4/` vs `ebcae38babc0e443fc6045b165143872a23c5260` and `stage-1-final`)
-- **Prior baseline PASS evidence:**
-  - Official checker: `C:\df\r7\work\checks\s1-d0c9d6e2\report.json` (8/8 pass, stage-2 probe fail, overshoot null, isolated mode)
-  - `verify_stage1.py` run 1: `C:\df\r7\work\verify-s1-d0c9d6e2-run1\verify-stage1-all.json` (22/22 pass, loss `1725613142`, slowest `86.13 ms`)
-  - `verify_stage1.py` run 2: `C:\df\r7\work\verify-s1-d0c9d6e2-run2\verify-stage1-all.json` (22/22 pass, loss `1725613142`, slowest `97.73 ms`)
-- **Open items:** None for Stage 1. Candidate budget is zero on stages 1–2 per `notes/decisions.md`.
-- **Next action:** Lead fast-forwards `main` to `stage-1-final`, applies `stage-1-locked` tag gate, and opens Stage 2.
+- **Task:** Stage 2 prep (requirements registry, API/volume/upgrade checks, Playwright UI checks, Stage 2 grader contract)
+- **Branch:** `stage-2-prep` (branched from `main` at `3cabfaef2ea029e837da70ca43f6cce8660dcbd9`; Stage 1 locked at `48126b1b70d0e82dd2e42ced18f4e19bd9d46569` / tag `stage-1-locked`)
+- **Stage 1 status:** Final **PASS** and locked (`stage-1/` untouched). Non-blocking NOTE on S1-066 unkeyed export checksum retained.
+- **Stage 2 registry:** `notes/requirements.md` (`S2-001`..`S2-048` appended; all `S1-001`..`S1-069` continue to apply; status `PENDING`).
+- **Stage 2 checks authored (syntax-checked & version comparator parity verified against `world_2.py`):**
+  - `notes/verify_stage2.py` (pure stdlib; covers `S2-001`..`S2-033`, `S2-044`..`S2-047`; modes: `functional`, `upgrade`, `concurrency`, `durability`, `volume`, `all`).
+  - `notes/verify_stage2_ui.py` (Playwright Chromium, runs inside `df-harness-runner`; covers `S2-034`..`S2-043`; desktop `1280x720` + phone `390x844` screenshots, off-origin request check, keyboard navigation, layout overflow, contrast estimates).
+  - Stage 1 regression continues via `notes/verify_stage1.py`.
+- **Stage 2 grader contract confirmed:** cumulative `stage_1` + `stage_2` suites; harness builds `<repo>/stage-1` as `--previous-base-url` upgrade container on the same isolated network; `df-harness-runner` provides Playwright + full Chromium (`channel="chromium"`) with `--unsafely-treat-insecure-origin-as-secure`; overshoot probe runs `stage_3 -x` (expected fail).
+- **Open items:** None for Stage 2 prep. No Stage 2 product code or `stage-2/` folder exists yet. Candidate budget is zero on stages 1–2 per `notes/decisions.md`.
+- **Next action:** Lead merges `stage-2-prep` into `main` and hands Stage 2 implementation to `@azovbp/r7-builder` (copy `stage-1/` to `stage-2/` and extend).
