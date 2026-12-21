@@ -1,4 +1,5 @@
 import copy
+from bisect import bisect_right
 import hashlib
 import json
 import os
@@ -29,17 +30,32 @@ S['meta'].setdefault('day', 0)
 RELEASE_INDEX = {}
 RELEASE_GENERATION = {}
 GLOBAL_CLOSING = {}
+GLOBAL_TARGET = {}
+GLOBAL_REQMAP = {}
+GLOBAL_ATTEMPTS = {}
+GLOBAL_RELEASE = {}
+RELEASE_MUTATIONS = 0
+RELEASES_SNAPSHOT = None
+HISTORY_INDEX = {}
+for key, value in S['history'].items():
+    kind, item, day = json.loads(key)
+    HISTORY_INDEX.setdefault((kind, item), {})[day] = value
 for key, release in S['releases'].items():
     RELEASE_INDEX.setdefault((release['ecosystem'], release['package']), set()).add(key)
 
 
 def put(kind, key, value):
+    global RELEASE_MUTATIONS
     if kind == 'releases' and key not in S[kind]:
         RELEASE_INDEX.setdefault((value['ecosystem'], value['package']), set()).add(key)
     if kind in ('releases', 'yanks'):
+        RELEASE_MUTATIONS += 1
         package_key = (value['ecosystem'], value['package'])
         RELEASE_GENERATION[package_key] = RELEASE_GENERATION.get(package_key, 0) + 1
     S[kind][key] = copy.deepcopy(value)
+    if kind == 'history':
+        history_kind, item, history_day = json.loads(key)
+        HISTORY_INDEX.setdefault((history_kind, item), {})[history_day] = S[kind][key]
     DB.execute('INSERT OR REPLACE INTO records VALUES (?,?,?)', (kind, key, json.dumps(value, separators=(',', ':'))))
     if HISTORY_DAY is not None and kind in HISTORY_KINDS:
         put('history', json.dumps([kind, key, HISTORY_DAY], separators=(',', ':')), value)
@@ -53,9 +69,11 @@ def delete(kind, key):
 
 
 def replace(state):
+    global RELEASES_SNAPSHOT
     DB.execute('DELETE FROM records')
     RELEASE_INDEX.clear()
-    RELEASE_GENERATION.clear(); GLOBAL_CLOSING.clear()
+    RELEASES_SNAPSHOT = None
+    RELEASE_GENERATION.clear(); GLOBAL_CLOSING.clear(); GLOBAL_TARGET.clear(); GLOBAL_REQMAP.clear(); GLOBAL_ATTEMPTS.clear(); GLOBAL_RELEASE.clear(); HISTORY_INDEX.clear()
     for k in KINDS:
         S[k] = {}
         for key, value in state[k].items():
@@ -385,29 +403,84 @@ def make_plan(b):
     day = b['day']
     if str(day) in S['plans']: fail(409, 'already_planned')
     upgrades = []
-    releases = {}
-    for key, r in S['releases'].items():
-        if key not in S['yanks']: releases.setdefault((r['ecosystem'], r['package']), []).append(r['version'])
-    for (eco, name), versions in releases.items():
-        versions.sort(key=lambda v: parse_version(v, eco))
-    used = {}; slot_groups = set(); slot_count = 0
+    global RELEASES_SNAPSHOT
+    snapshot = RELEASES_SNAPSHOT
+    if snapshot is not None and snapshot[0] == RELEASE_MUTATIONS:
+        releases, release_keys = snapshot[1], snapshot[2]
+    else:
+        releases = {}
+        for key, r in S['releases'].items():
+            if key not in S['yanks']: releases.setdefault((r['ecosystem'], r['package']), []).append(r['version'])
+        for (eco, name), versions in releases.items():
+            versions.sort(key=lambda v: parse_version(v, eco))
+        release_keys = {key: [parse_version(v, key[0]) for v in values] for key, values in releases.items()}
+        RELEASES_SNAPSHOT = (RELEASE_MUTATIONS, releases, release_keys)
+    used = {}; slot_groups = set(); slot_count = 0; group_generation = 0
     frozen = {f['deployment_id'] for f in S['freezes'].values() if f['from'] <= day <= f['until']}
-    originals = {did: {(p['ecosystem'], p['package']): p['version'] for p in dep['packages']} for did, dep in S['deployments'].items()}
+    originals = {}; parsed_originals = {}
+
+    def get_original(did):
+        if did not in originals:
+            originals[did] = {(p['ecosystem'], p['package']): p['version'] for p in S['deployments'][did]['packages']}
+        return originals[did]
+
+    def get_parsed_original(did):
+        if did not in parsed_originals:
+            parsed_originals[did] = {key: parse_version(v, key[0]) for key, v in get_original(did).items()}
+        return parsed_originals[did]
     release_cache = {}; compatible_cache = {}; target_cache = {}; closing_cache = {}; conflict_cache = {}; search_cache = {}; graph_cache = {}; selected_graph_cache = {}
+    parsed_cache = {}; reqmap_cache = {}
     selected_by_dep = {}; selected_keys = {}
 
     def cached_release(ec, name, value):
         key = (ec, name, value)
-        if key not in release_cache: release_cache[key] = find_release(ec, name, value)[1]
+        if key not in release_cache:
+            found = GLOBAL_RELEASE.get(key)
+            if found is None:
+                found = find_release(ec, name, value)[1]
+                # Only cache found records globally: a missing version may
+                # still be released later. Found records are immutable.
+                if found is not None: GLOBAL_RELEASE[key] = found
+            release_cache[key] = found
         return release_cache[key]
+
+    def parsed(ec, value):
+        key = (ec, value)
+        if key not in parsed_cache: parsed_cache[key] = parse_version(value, ec)
+        return parsed_cache[key]
+
+    def reqmap(ec, name, value):
+        key = (ec, name, value)
+        if key not in reqmap_cache:
+            cached = GLOBAL_REQMAP.get(key)
+            if cached is None:
+                release = cached_release(ec, name, value)
+                cached = {r['package']: (parsed(ec, r['range']['introduced']) if r['range']['introduced'] is not None else None,
+                                                   parsed(ec, r['range']['fixed']) if r['range']['fixed'] is not None else None)
+                                 for r in (release or {}).get('requires', [])}
+                # Only cache globally when the release exists: a scan may
+                # reference a not-yet-released version whose record (and
+                # requires) can still arrive later.
+                if release is not None: GLOBAL_REQMAP[key] = cached
+            reqmap_cache[key] = cached
+        return reqmap_cache[key]
+
+    def holds(ec, value, bounds):
+        if value is None: return False
+        current = parsed(ec, value); lo, hi = bounds
+        return (lo is None or not current < lo) and (hi is None or current < hi)
 
     def target_versions(e):
         key = (e['advisory_id'], e['version'])
         if key not in target_cache:
-            eco = e['ecosystem']; current = parse_version(e['version'], eco)
+            eco = e['ecosystem']; current = parsed(eco, e['version'])
             aid = e['advisory_id']
+            package_key = (eco, e['package']); generation = RELEASE_GENERATION.get(package_key, 0)
+            global_target = GLOBAL_TARGET.get(key)
+            if global_target is not None and global_target[0] == generation:
+                target_cache[key] = global_target[1]
+                return target_cache[key]
             if aid not in closing_cache:
-                package_key = (eco, e['package']); generation = RELEASE_GENERATION.get(package_key, 0)
                 cached = GLOBAL_CLOSING.get(aid)
                 if cached is None or cached[0] != generation:
                     advisory = S['advisories'][aid]
@@ -416,21 +489,31 @@ def make_plan(b):
                               for r in advisory['ranges']]
                     closing = []
                     for v in releases.get(package_key, ()):
-                        parsed = parse_version(v, eco)
-                        if not any((lo is None or not parsed < lo) and (hi is None or parsed < hi) for lo, hi in bounds):
-                            closing.append((v, parsed))
+                        candidate_version = parse_version(v, eco)
+                        if not any((lo is None or not candidate_version < lo) and (hi is None or candidate_version < hi) for lo, hi in bounds):
+                            closing.append((v, candidate_version))
                     cached = (generation, closing); GLOBAL_CLOSING[aid] = cached
                 closing_cache[aid] = cached[1]
-            target_cache[key] = tuple(v for v, parsed in closing_cache[aid] if current < parsed)
+            target_cache[key] = tuple(v for v, candidate_version in closing_cache[aid] if current < candidate_version)
+            GLOBAL_TARGET[key] = (generation, target_cache[key])
         return target_cache[key]
 
-    candidates = sorted((e for e in S['exposures'].values()
-                         if e['deployment_id'] not in frozen
-                         and day % 7 in S['deployments'][e['deployment_id']]['windows']
-                         and target_versions(e)),
-                        key=lambda e: (-weight(e, day), e['deployment_id'], e['advisory_id']))
+    candidates = []; equiv_ids = {}
+    for e in S['exposures'].values():
+        did = e['deployment_id']
+        if did in frozen or day % 7 not in S['deployments'][did]['windows']: continue
+        targets = target_versions(e)
+        if not targets: continue
+        # Advisories that admit the same ordered target versions lead to
+        # exactly the same constraint search for this deployment/package;
+        # give such exposures one compact id for the per-plan caches.
+        equiv_key = (did, e['ecosystem'], e['package'], targets)
+        eqid = equiv_ids.get(equiv_key)
+        if eqid is None: eqid = len(equiv_ids); equiv_ids[equiv_key] = eqid
+        candidates.append((-weight(e, day), did, e['advisory_id'], e, targets, eqid, (did, e['ecosystem'], e['package'])))
+    candidates.sort()
 
-    def try_exposure(e, max_added):
+    def try_exposure(e, targets, max_added, relevant):
         dep = S['deployments'][e['deployment_id']]; did = e['deployment_id']; eco = e['ecosystem']
         if day % 7 not in dep['windows'] or did in frozen: return None
         if (did, eco, e['package']) in used: return None
@@ -438,27 +521,21 @@ def make_plan(b):
         # shared slot. Plain packages always require a new slot.
         if slot_count >= b['slots'] and (eco == 'plain' or not any(g[0] == eco and g[1] == e['package'] for g in slot_groups)):
             return None
-        original = originals[did]
+        original = get_original(did); parsed_original = get_parsed_original(did)
         existing = selected_by_dep.get(did, {})
         target = (eco, e['package']); advisory = S['advisories'][e['advisory_id']]
         if target in existing: return None
 
-        def cost(proposed):
-            return slot_count + sum(ec == 'plain' or (ec, name, v) not in slot_groups
-                                    for (ec, name), v in proposed.items())
-
-        def broken(proposed):
-            selected = dict(existing); selected.update(proposed)
-            signature = (did, tuple(sorted(selected.items())))
+        def broken(proposed, marker):
+            signature = (did, selected_keys.get(did, ()), marker)
             if signature in conflict_cache: return conflict_cache[signature]
             if did not in graph_cache:
                 order = {key: index for index, key in enumerate(original)}
                 incoming = {}
                 for key, v in original.items():
                     ec, name = key
-                    release = cached_release(ec, name, v)
-                    for req in (release or {}).get('requires', []):
-                        incoming.setdefault((ec, req['package']), set()).add(key)
+                    for dest_name in reqmap(ec, name, v):
+                        incoming.setdefault((ec, dest_name), set()).add(key)
                 graph_cache[did] = (order, incoming)
             order, incoming = graph_cache[did]
             # Previously selected upgrades were validated when added. Only a
@@ -471,94 +548,120 @@ def make_plan(b):
                 selected_incoming = {}
                 for key, v in existing.items():
                     ec, name = key
-                    release = cached_release(ec, name, v)
-                    for req in (release or {}).get('requires', []):
-                        selected_incoming.setdefault((ec, req['package']), set()).add(key)
+                    for dest_name in reqmap(ec, name, v):
+                        selected_incoming.setdefault((ec, dest_name), set()).add(key)
                 selected_graph_cache[graph_key] = selected_incoming
             selected_incoming = selected_graph_cache[graph_key]
             for key in proposed: owners.update(selected_incoming.get(key, ()))
             for key in sorted(owners, key=order.__getitem__):
-                v = selected.get(key, original[key])
-                ec, name = key; release = cached_release(ec, name, v)
-                for req in (release or {}).get('requires', []):
-                    dest = (ec, req['package'])
-                    if key not in selected and dest not in selected: continue
-                    target_version = selected.get(dest, original.get(dest))
-                    match_key = (ec, name, v, req['package'], target_version)
+                v = proposed.get(key, existing.get(key, original[key]))
+                ec, name = key
+                for dest_name, bounds in reqmap(ec, name, v).items():
+                    dest = (ec, dest_name)
+                    if key not in proposed and key not in existing and dest not in proposed and dest not in existing: continue
+                    target_version = proposed.get(dest, existing.get(dest, original.get(dest)))
+                    match_key = (ec, name, v, dest_name, target_version)
                     if match_key not in compatible_cache:
-                        compatible_cache[match_key] = target_version is not None and matches(target_version, {'ecosystem': ec, 'ranges': [req['range']]})
+                        compatible_cache[match_key] = holds(ec, target_version, bounds)
                     if not compatible_cache[match_key]:
                         conflict_cache[signature] = (key, dest)
                         return key, dest
             conflict_cache[signature] = None
             return None
 
-        def search(proposed, seen):
-            proposed_cost = cost(proposed)
+        def search(proposed, seen, proposed_cost):
             if len(proposed) > max_added or proposed_cost > b['slots']: return None
             marker = tuple(sorted(proposed.items()))
-            memo_key = (did, selected_keys.get(did, ()), marker, slot_count, groups_key)
+            memo_key = (did, selected_keys.get(did, ()), marker, b['slots'] - slot_count, relevant)
             if memo_key in search_cache: return search_cache[memo_key]
             if marker in seen: return None
             seen.add(marker)
-            conflict = broken(proposed)
+            conflict = broken(proposed, marker)
             if conflict is None:
                 search_cache[memo_key] = proposed
                 return proposed
             owner, destination = conflict
-            chosen = dict(existing); chosen.update(proposed)
-            owner_version = chosen.get(owner, original[owner])
-            owner_release = cached_release(owner[0], owner[1], owner_version)
-            requirement = next(r for r in owner_release.get('requires', []) if r['package'] == destination[1])
-            dest_version = chosen.get(destination, original.get(destination))
+            owner_version = proposed.get(owner, existing.get(owner, original[owner]))
+            requirement = reqmap(owner[0], owner[1], owner_version)[destination[1]]
+            dest_version = proposed.get(destination, existing.get(destination, original.get(destination)))
             for key in conflict:
                 if key not in original or key in proposed or key in existing: continue
                 ec, name = key
-                for v in releases.get(key, ()):
+                newer = bisect_right(release_keys.get(key, ()), parsed_original[key])
+                for v in releases.get(key, ())[newer:]:
                     if proposed_cost >= b['slots'] and (ec == 'plain' or (ec, name, v) not in slot_groups): continue
-                    if parse_version(original[key], ec) < parse_version(v, ec):
-                        if key == destination:
-                            if owner in chosen and not matches(v, {'ecosystem': ec, 'ranges': [requirement['range']]}): continue
-                        else:
-                            replacement = cached_release(ec, name, v)
-                            revised = next((r for r in replacement.get('requires', []) if r['package'] == destination[1]), None)
-                            if revised is not None and (dest_version is None or (destination in chosen and not matches(dest_version, {'ecosystem': ec, 'ranges': [revised['range']]}))): continue
-                        result = search(proposed | {key: v}, seen)
-                        if result is not None:
-                            search_cache[memo_key] = result
-                            return result
+                    if key == destination:
+                        if (owner in proposed or owner in existing) and not holds(ec, v, requirement): continue
+                    else:
+                        revised = reqmap(ec, name, v).get(destination[1])
+                        if revised is not None and (dest_version is None or ((destination in proposed or destination in existing) and not holds(ec, dest_version, revised))): continue
+                    extra = int(ec == 'plain' or (ec, name, v) not in slot_groups)
+                    result = search(proposed | {key: v}, seen, proposed_cost + extra)
+                    if result is not None:
+                        search_cache[memo_key] = result
+                        return result
             search_cache[memo_key] = None
             return None
 
-        for v in target_versions(e):
+        for v in targets:
             if slot_count >= b['slots'] and (eco, e['package'], v) not in slot_groups: continue
-            result = search({target: v}, set())
+            result = search({target: v}, set(), slot_count + int(eco == 'plain' or (eco, e['package'], v) not in slot_groups))
             if result is not None: return result
         return None
 
     # Repeat the ranked walk after each change until no feasible closure remains.
-    attempts = {}; failed_attempts = set()
+    attempts = {}; failed_attempts = set(); relevant_cache = {}; dep_fingerprints = {}; failed_stamp = {}
     full_candidates = None
     while True:
         solution = None
-        groups_key = frozenset(slot_groups)
         if slot_count >= b['slots'] and full_candidates is None:
             shared_packages = {(ec, name) for ec, name, _ in slot_groups if ec != 'plain'}
-            full_candidates = [e for e in candidates if (e['ecosystem'], e['package']) in shared_packages]
-        for e in candidates if full_candidates is None else full_candidates:
-            did = e['deployment_id']
-            if (did, e['ecosystem'], e['package']) in used: continue
+            full_candidates = [c for c in candidates if (c[3]['ecosystem'], c[3]['package']) in shared_packages]
+        for _negw, did, _aid, e, targets, eqid, used_key in candidates if full_candidates is None else full_candidates:
+            if used_key in used: continue
             dep_selected = selected_keys.get(did, ())
-            # Advisories that admit the same ordered target versions lead to
-            # exactly the same constraint search for this deployment/package.
-            base_key = (did, e['ecosystem'], e['package'], target_versions(e), dep_selected)
-            relevant = frozenset(g for g in slot_groups if (g[0], g[1]) in originals[did])
-            failure_key = (base_key, relevant)
+            rel_entry = relevant_cache.get(did)
+            if rel_entry is None or rel_entry[0] != group_generation:
+                new_relevant = frozenset(g for g in slot_groups if (g[0], g[1]) in get_original(did))
+                # Canonicalize per deployment: reuse the previous object when
+                # the content is unchanged, so identity checks below are exact.
+                relevant = rel_entry[1] if rel_entry is not None and new_relevant == rel_entry[1] else new_relevant
+                relevant_cache[did] = (group_generation, relevant)
+            else:
+                relevant = rel_entry[1]
+            # A failure recorded for this candidate stays a failure while its
+            # deployment's selected upgrades and relevant slot groups are the
+            # very same objects: remaining slots only shrink within a plan,
+            # which can only prune the search further.
+            stamp = failed_stamp.get(eqid)
+            if stamp is not None and stamp[0] is dep_selected and stamp[1] is relevant: continue
+            failure_key = (eqid, dep_selected, relevant)
             if failure_key in failed_attempts: continue
-            cache_key = (base_key, slot_count, groups_key)
+            cache_key = (eqid, dep_selected, b['slots'] - slot_count, relevant)
             if cache_key not in attempts:
-                attempts[cache_key] = try_exposure(e, 30)
-                if attempts[cache_key] is None: failed_attempts.add(failure_key)
+                base_key = (did, e['ecosystem'], e['package'], targets, dep_selected)
+                # Cross-plan memo: a search depends only on this deployment's
+                # running versions, its already-selected upgrades, the shared
+                # slot groups touching its packages, the remaining slots, the
+                # target versions, and the generations (release/yank counts)
+                # of its packages. Window/freeze eligibility is already
+                # filtered out of `candidates` for this plan.
+                if did not in dep_fingerprints:
+                    dep_fingerprints[did] = (tuple(sorted(get_original(did).items())),
+                                             tuple((pkg, RELEASE_GENERATION.get(pkg, 0)) for pkg in get_original(did)))
+                global_key = (base_key, b['slots'] - slot_count, relevant, dep_fingerprints[did],
+                              (e['ecosystem'], e['package'], RELEASE_GENERATION.get((e['ecosystem'], e['package']), 0)))
+                if global_key in GLOBAL_ATTEMPTS:
+                    cached_found = GLOBAL_ATTEMPTS[global_key]
+                    attempts[cache_key] = dict(cached_found) if cached_found is not None else None
+                else:
+                    attempts[cache_key] = try_exposure(e, targets, 30, relevant)
+                    GLOBAL_ATTEMPTS[global_key] = tuple(sorted(attempts[cache_key].items())) if attempts[cache_key] is not None else None
+                    # FIFO trim one entry at a time: clearing the whole cache
+                    # mid-plan would free tens of thousands of keys at once
+                    # and stall that request in garbage collection.
+                    while len(GLOBAL_ATTEMPTS) > 20000: GLOBAL_ATTEMPTS.pop(next(iter(GLOBAL_ATTEMPTS)))
+                if attempts[cache_key] is None: failed_attempts.add(failure_key); failed_stamp[eqid] = (dep_selected, relevant)
             found = attempts[cache_key]
             if found:
                 solution = (e['deployment_id'], found); break
@@ -568,7 +671,9 @@ def make_plan(b):
             used[(did, ec, name)] = v
             selected_by_dep.setdefault(did, {})[(ec, name)] = v
             group = (ec, name, v)
-            if ec == 'plain' or group not in slot_groups: slot_count += 1; slot_groups.add(group)
+            if ec == 'plain' or group not in slot_groups:
+                slot_count += 1
+                if group not in slot_groups: slot_groups.add(group); group_generation += 1
             upgrades.append({'deployment_id': did, 'ecosystem': ec, 'package': name, 'version': v})
         selected_keys[did] = tuple(sorted((ec, name, v) for (ec, name), v in selected_by_dep[did].items()))
     plan = {'day': day, 'slots': b['slots'], 'upgrades': upgrades}
@@ -598,10 +703,10 @@ def read_at(day, action):
     saved = {kind: S[kind] for kind in HISTORY_KINDS}; saved_day = S['meta']['day']
     saved_index = {key: set(value) for key, value in RELEASE_INDEX.items()}
     versions = {}
-    for key, value in S['history'].items():
-        kind, item, d = json.loads(key)
-        if d <= day and ((kind, item) not in versions or d > versions[(kind, item)][0]):
-            versions[(kind, item)] = (d, value)
+    for key, changes in HISTORY_INDEX.items():
+        eligible = (d for d in changes if d <= day)
+        latest = max(eligible, default=None)
+        if latest is not None: versions[key] = (latest, changes[latest])
     try:
         for kind in HISTORY_KINDS: S[kind] = {}
         for (kind, item), (_, value) in versions.items():
