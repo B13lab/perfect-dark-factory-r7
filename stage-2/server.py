@@ -335,19 +335,34 @@ def mutate(route, b, path_id, identity):
     releases = {}
     for key, r in S['releases'].items():
         if key not in S['yanks']: releases.setdefault((r['ecosystem'], r['package']), []).append(r['version'])
-    for (eco, name), versions in releases.items(): versions.sort(key=lambda v: version(v, eco))
+    for (eco, name), versions in releases.items():
+        versions.sort(key=lambda v: parse_version(v, eco))
     candidates = sorted(S['exposures'].values(), key=lambda e: (-weight(e, day), e['deployment_id'], e['advisory_id']))
     used = set(); slot_groups = set(); slot_count = 0
     frozen = {f['deployment_id'] for f in S['freezes'].values() if f['from'] <= day <= f['until']}
+    # Release/advisory compatibility is the same across deployments in this plan.
+    # Keep the cache local so publication, scans, yanks and imports need no invalidation.
+    compatible = {}
+    parsed = {}
     for e in candidates:
         dep = S['deployments'][e['deployment_id']]
         eco = e['ecosystem']; pair = (e['deployment_id'], eco, e['package'])
         if pair in used or day % 7 not in dep['windows'] or e['deployment_id'] in frozen: continue
+        if eco == 'plain' and slot_count >= b['slots']: continue
         a = S['advisories'][e['advisory_id']]
+        current_key = (eco, e['version'])
+        if current_key not in parsed: parsed[current_key] = parse_version(e['version'], eco)
+        current = parsed[current_key]
         choice = None
         for v in releases.get((eco, e['package']), ()):
             group = (eco, e['package'], v)
-            if version(e['version'], eco) < version(v, eco) and not matches(v, a) and (slot_count < b['slots'] or (eco != 'plain' and group in slot_groups)):
+            if slot_count >= b['slots'] and group not in slot_groups: continue
+            target_key = (eco, v)
+            if target_key not in parsed: parsed[target_key] = parse_version(v, eco)
+            if not current < parsed[target_key]: continue
+            match_key = (e['advisory_id'], v)
+            if match_key not in compatible: compatible[match_key] = not matches(v, a)
+            if compatible[match_key]:
                 choice = v; break
         if choice is not None:
             used.add(pair)
