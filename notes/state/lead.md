@@ -10,8 +10,9 @@ Build the Exposure service in C:\df\r7\perfect-dark-factory (WSL: /mnt/c/df/r7/p
 - Stage specs: C:\df\spec\stage-1.md .. stage-4.md. Open a stage file only when the previous stage is locked. Read current stage in full before planning; paste full text of stage into every handoff.
 
 ## Current status
-- Stage 1: not started. Next: verifier prepares requirements registry and checks (`notes/requirements.md`) on branch `stage-1-prep`; lead merges prep revision into main; then builder implements stage-1/; then verifier baseline verdict.
+- Stage 1: verifier prep DONE (commit 90f0b8ef60bfec283f9285be37506a1c0392a000, merged to main). Registry notes/requirements.md (69 requirements), checks notes/verify_stage1.py. Next: hand Stage 1 implementation to builder from merged main revision.
 - Stages 2-4: locked, not opened.
 
 ## Decisions
-- (none yet)
+- Stage 1 prep merged fast-forward from stage-1-prep into main (lead merge).
+- Builder implements stage-1/ only; no strategy candidates on stages 1-2.
