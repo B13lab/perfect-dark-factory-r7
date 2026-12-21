@@ -1,12 +1,14 @@
 # Builder state
 
-Task: Stage 2 plan latency fix on branch `stage-2-impl`.
-Last verified revision: source in the accompanying commit, based on `f6617070312f9b63222aa96d43f17b84cd0f4ed7`. Corrected functional checks passed 10/10. Corrected 180-day volume run passed: maximum plan latency 130.41 ms, all requests below 500 ms.
-Open items: independent verifier recheck. Stage 1's checksum provenance limitation remains.
-Next action: lead hands the committed latency fix to the verifier.
+Task: Stage 3 Exposure implementation on branch `stage-3-impl`.
+Last verified revision: Stage 2 locked at `b8ad97289383f2e3b855213af95afe357f254653`; Stage 3 begins at `7a0aeb8bbfb0610c259b3abc5b31c0289f22062b`.
+Open items: dependency-aware plans, exposure via, historical reads and Stage 2 import upgrade are not implemented. Stage 3 is incomplete and must not be submitted for a passing verdict.
+Next action: implement the dependency graph, simultaneous upgrade constraints, and end-of-day history on the copied Stage 2 source.
 
 Model: teams own deployments; deployments have current scan and configuration. Releases and advisories are feed records. An exposure exists for each matching deployment/advisory pair, retaining its opening day while the match persists. Plans select upgrades without changing scans. Caller identities own rotating tokens and idempotency records. Accepted commands advance the logical day; reset/import replace state atomically.
 
 Stage 2 model: a package is an ecosystem/name pair; each ecosystem determines version validity and equality. A release may be yanked; a deployment may have multiple inclusive freezes. Plans consume an individual slot for each plain upgrade or a shared slot for each other ecosystem/package/equivalent target version. Stage 1 imports add plain ecosystem to current state while preserving completed responses verbatim. The dashboard reads summary and exposures using an ops token.
 
 Planning now caches parsed versions and advisory/target compatibility within each individual request; all caches are discarded after the plan, and slot availability is still evaluated as the plan is built.
+
+Stage 3 model: releases define directed same-ecosystem requirement edges with version bounds. Current scans define graph vertices; roots have no incoming requirement edge. Plans choose compatible simultaneous upgrades, respecting both incoming and outgoing requirements. End-of-day views use the state after all accepted writes for a day; imported older data has a history floor at import day.
