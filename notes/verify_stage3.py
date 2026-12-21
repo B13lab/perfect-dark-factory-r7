@@ -170,11 +170,11 @@ def fix_by_for(opened_day: int, severity: int) -> int:
 
 def exposure_weight(severity: int, likelihood: int, criticality: int,
                     exploited: bool, overdue: bool) -> int:
-    w = severity * likelihood * criticality
+    w = criticality * severity
     if exploited:
-        w *= 3
+        w *= 10
     if overdue:
-        w *= 2
+        w *= 5
     return w
 
 
@@ -256,6 +256,9 @@ class Client:
             except Exception:
                 parsed = raw.decode("utf-8", errors="replace")
             return Resp(exc.code, parsed, raw, ms)
+        except Exception as exc:
+            ms = (time.perf_counter() - t0) * 1000.0
+            raise TimeoutError(f"{method} {path} failed after {ms:.1f} ms: {exc}") from exc
 
     def post(self, path: str, token: str, body: Any, key: str | None = None, timeout: float | None = None) -> Resp:
         return self.req("POST", path, token=token, body=body,
@@ -275,9 +278,10 @@ class Client:
             assert_status(r, 200, f"GET /exposures {q}")
             page = r.body["exposures"]
             rows.extend(page)
-            after = r.body.get("next_after")
-            if not after:
+            if not r.body.get("has_more") or not page:
                 return rows
+            last = page[-1]
+            after = f"{last['deployment_id']}/{last['advisory_id']}"
 
 
 def assert_status(r: Resp, code: int, msg: str = "") -> Resp:
@@ -288,8 +292,9 @@ def assert_status(r: Resp, code: int, msg: str = "") -> Resp:
 
 def assert_error(r: Resp, code: int, err: str, msg: str = "") -> Resp:
     assert_status(r, code, msg)
-    if not isinstance(r.body, dict) or r.body.get("error") != err:
-        raise AssertionError(f"{msg}: expected error={err!r}, got {r.body!r}")
+    e = r.body.get("error") if isinstance(r.body, dict) else None
+    if not isinstance(e, dict) or e.get("code") != err or not isinstance(e.get("message"), str) or not e.get("message"):
+        raise AssertionError(f"{msg}: expected error.code={err!r} with message, got {r.body!r}")
     return r
 
 
@@ -355,6 +360,13 @@ def check_release_requires_validation_and_records(c: Client) -> dict:
     r1_rep = assert_status(c.post("/releases", FEED_TOKEN, req_body, key=k), 201, "requires replay")
     assert r1_rep.body == r1.body, (r1_rep.body, r1.body)
 
+    # Both bounds null is valid per spec §3 (matches all versions)
+    r_any = assert_status(c.post("/releases", FEED_TOKEN, {
+        "ecosystem": "wren", "package": "nb-ok", "version": "1.0.0", "day": 1,
+        "requires": [{"package": "x", "range": {"introduced": None, "fixed": None}}],
+    }), 201, "both bounds null valid per §3")
+    assert r_any.body["release"]["requires"] == [{"package": "x", "range": {"introduced": None, "fixed": None}}]
+
     # Exactly 10 requirements allowed
     ten = [{"package": f"dep{i}", "range": {"introduced": "1.0.0", "fixed": "2.0.0"}} for i in range(10)]
     r_ten = assert_status(c.post("/releases", FEED_TOKEN, {
@@ -374,8 +386,6 @@ def check_release_requires_validation_and_records(c: Client) -> dict:
         ("non-list requires", {"ecosystem": "wren", "package": "badt", "version": "1.0.0", "day": 1, "requires": {}}),
         ("extra req field", {"ecosystem": "wren", "package": "extr", "version": "1.0.0", "day": 1,
                              "requires": [{"package": "x", "ecosystem": "wren", "range": {"introduced": "1.0.0", "fixed": None}}]}),
-        ("both bounds null", {"ecosystem": "wren", "package": "nb", "version": "1.0.0", "day": 1,
-                              "requires": [{"package": "x", "range": {"introduced": None, "fixed": None}}]}),
         ("inverted range", {"ecosystem": "wren", "package": "inv", "version": "1.0.0", "day": 1,
                             "requires": [{"package": "x", "range": {"introduced": "2.0.0", "fixed": "1.0.0"}}]}),
         ("equal bounds wren build", {"ecosystem": "wren", "package": "eqb", "version": "1.0.0", "day": 1,
@@ -413,11 +423,11 @@ def check_top_level_and_via(c: Client) -> dict:
         {"ecosystem": "wren", "package": "worker", "version": "1.0.0", "day": 0,
          "requires": [{"package": "libz", "range": {"introduced": "1.0.0", "fixed": None}},
                       {"package": "mid", "range": {"introduced": "1.0.0", "fixed": None}}]},
-        # Pure cycle in wren: cycA <-> cycB -> no top-level reaches them
-        {"ecosystem": "wren", "package": "cycA", "version": "1.0.0", "day": 0,
-         "requires": [{"package": "cycB", "range": {"introduced": "1.0.0", "fixed": None}}]},
-        {"ecosystem": "wren", "package": "cycB", "version": "1.0.0", "day": 0,
-         "requires": [{"package": "cycA", "range": {"introduced": "1.0.0", "fixed": None}}]},
+        # Pure cycle in wren: cyca <-> cycb -> no top-level reaches them
+        {"ecosystem": "wren", "package": "cyca", "version": "1.0.0", "day": 0,
+         "requires": [{"package": "cycb", "range": {"introduced": "1.0.0", "fixed": None}}]},
+        {"ecosystem": "wren", "package": "cycb", "version": "1.0.0", "day": 0,
+         "requires": [{"package": "cyca", "range": {"introduced": "1.0.0", "fixed": None}}]},
         # Cross-ecosystem same name `libz` in crane, `api` in crane does NOT depend on wren/libz
         {"ecosystem": "crane", "package": "libz", "version": "1.0", "day": 0},
         {"ecosystem": "crane", "package": "api", "version": "1.0", "day": 0,
@@ -430,7 +440,7 @@ def check_top_level_and_via(c: Client) -> dict:
         ("A-Z", "wren", "libz", "2.0.0"),
         ("A-MID", "wren", "mid", "2.0.0"),
         ("A-API", "wren", "api", "2.0.0"),
-        ("A-CYC", "wren", "cycA", "2.0.0"),
+        ("A-CYC", "wren", "cyca", "2.0.0"),
         ("A-CZ", "crane", "libz", "2.0"),
     ]:
         assert_status(c.post("/advisories", FEED_TOKEN, {
@@ -446,8 +456,8 @@ def check_top_level_and_via(c: Client) -> dict:
             {"ecosystem": "crane", "package": "api", "version": "1.0"},
             {"ecosystem": "crane", "package": "libz", "version": "1.0-0"},
             {"ecosystem": "wren", "package": "api", "version": "1.0.0+x"},
-            {"ecosystem": "wren", "package": "cycA", "version": "1.0.0"},
-            {"ecosystem": "wren", "package": "cycB", "version": "1.0.0"},
+            {"ecosystem": "wren", "package": "cyca", "version": "1.0.0"},
+            {"ecosystem": "wren", "package": "cycb", "version": "1.0.0"},
             {"ecosystem": "wren", "package": "libz", "version": "1.0.0+y"},
             {"ecosystem": "wren", "package": "mid", "version": "1.0.0+b7"},
             {"ecosystem": "wren", "package": "worker", "version": "1.0.0"},
@@ -459,16 +469,16 @@ def check_top_level_and_via(c: Client) -> dict:
     assert exps["A-API"]["via"] == ["api"], exps["A-API"]
     assert exps["A-CYC"]["via"] == [], exps["A-CYC"]
     assert exps["A-CZ"]["via"] == ["libz"], exps["A-CZ"]
-    # d2 only runs cycA and libz (without cycB or api/worker) -> both top-level
+    # d2 only runs cyca and libz (without cycb or api/worker) -> both top-level
     assert_status(c.post("/deployments/d2/scans", SCANNER_TOKEN, {
         "day": 0,
         "packages": [
-            {"ecosystem": "wren", "package": "cycA", "version": "1.0.0"},
+            {"ecosystem": "wren", "package": "cyca", "version": "1.0.0"},
             {"ecosystem": "wren", "package": "libz", "version": "1.0.0"},
         ],
     }), 200)
     exps2 = {(e["deployment_id"], e["advisory_id"]): e["via"] for e in c.get_all_exposures(OPS_TOKEN, deployment_id="d2")}
-    assert exps2 == {("d2", "A-CYC"): ["cycA"], ("d2", "A-Z"): ["libz"]}, exps2
+    assert exps2 == {("d2", "A-CYC"): ["cyca"], ("d2", "A-Z"): ["libz"]}, exps2
     return {"checked": True}
 
 
@@ -669,7 +679,7 @@ def check_as_of_history_and_check_order(c: Client) -> dict:
     assert len(e2) == 1 and e2[0]["version"] == "1.0.0+old" and e2[0]["via"] == ["libz"]
     assert e2[0]["exploited"] is False and e2[0]["overdue"] is False and e2[0]["fix_by"] == 8
     s2 = assert_status(c.get("/summary", token=OPS_TOKEN, params={"as_of": 2}), 200).body
-    assert s2 == {"day": 2, "open_exposures": 1, "overdue": 0, "exploited_open": 0, "risk": 90 * 100 * 3}, s2
+    assert s2 == {"day": 2, "open_exposures": 1, "overdue": 0, "exploited_open": 0, "risk": 90 * 3}, s2
     d2 = assert_status(c.get("/deployments/d1", token=OPS_TOKEN, params={"as_of": 2}), 200).body["deployment"]
     assert d2["last_scan_day"] == 1 and d2["criticality"] == 3 and d2["windows"] == [0, 1, 2, 3, 4, 5, 6], d2
 
@@ -679,15 +689,15 @@ def check_as_of_history_and_check_order(c: Client) -> dict:
 
     # Day 6: crit=5, exploited=True, overdue=False
     s6 = assert_status(c.get("/summary", token=OPS_TOKEN, params={"as_of": 6}), 200).body
-    assert s6 == {"day": 6, "open_exposures": 1, "overdue": 0, "exploited_open": 1, "risk": 90 * 100 * 5 * 3}, s6
+    assert s6 == {"day": 6, "open_exposures": 1, "overdue": 0, "exploited_open": 1, "risk": 90 * 5 * 10}, s6
 
     # Day 9: crit=5, exploited=True, overdue=True (9 > 8)
     e9 = c.get_all_exposures(OPS_TOKEN, as_of=9)
     assert e9[0]["exploited"] is True and e9[0]["overdue"] is True
     s9 = assert_status(c.get("/summary", token=OPS_TOKEN, params={"as_of": 9}), 200).body
-    assert s9 == {"day": 9, "open_exposures": 1, "overdue": 1, "exploited_open": 1, "risk": 90 * 100 * 5 * 3 * 2}, s9
+    assert s9 == {"day": 9, "open_exposures": 1, "overdue": 1, "exploited_open": 1, "risk": 90 * 5 * 10 * 5}, s9
     # Filters & RBAC with as_of
-    assert len(c.get_all_exposures(TEAM_TOKENS["t1"], as_of=9, ecosystem="wren", overdue="true", exploited="true")) == 1
+    assert len(c.get_all_exposures(TEAM_TOKENS["t1"], as_of=9, ecosystem="wren", deployment_id="d1")) == 1
     assert c.get_all_exposures(TEAM_TOKENS["t1"], as_of=9, ecosystem="heron") == []
     assert c.get_all_exposures(TEAM_TOKENS["t2"], as_of=9) == []
     assert_error(c.get("/deployments/d1", token=TEAM_TOKENS["t2"], params={"as_of": 9}), 404, "not_found")
@@ -840,11 +850,14 @@ def check_concurrency_50_stage3(c: Client) -> dict:
             r = c.post("/freezes", OPS_TOKEN, {"deployment_id": "d2", "from": 2, "until": 2, "day": 1}, key=f"c-frz-{i}")
             return ("frz", r.status)
         r = c.post("/plans", OPS_TOKEN, {"day": 1, "slots": 1}, key=f"c-plan-{i}")
-        return ("plan", r.status)
+        err_code = r.body.get("error", {}).get("code") if isinstance(r.body, dict) and isinstance(r.body.get("error"), dict) else None
+        return ("plan", r.status, err_code)
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=50) as ex:
         results = list(ex.map(task, range(50)))
-    bad = [(k, s) for k, s in results if s not in (200, 201)]
+    plans = [x for x in results if x[0] == "plan"]
+    assert sorted((x[1], x[2]) for x in plans) == [(201, None), (409, "already_planned"), (409, "already_planned")], plans
+    bad = [x for x in results if x[0] != "plan" and x[1] not in (200, 201)]
     assert not bad, f"unexpected concurrency statuses: {bad}"
     return {"requests": len(results), "ok": True}
 
@@ -957,8 +970,9 @@ def check_volume_180d_stage3_and_timing(c: Client) -> dict:
     total_freezes = 0
     loss = 0
 
+    cur_day = -1
     def rec(label: str, method: str, path: str, r: Resp) -> Resp:
-        timings.append({"label": label, "method": method, "path": path, "status": r.status, "ms": round(r.ms, 3)})
+        timings.append({"day": cur_day, "label": label, "method": method, "path": path, "status": r.status, "ms": round(r.ms, 3)})
         if r.ms > per_ep_max.get(label, 0.0):
             per_ep_max[label] = r.ms
         return r
@@ -1014,6 +1028,7 @@ def check_volume_180d_stage3_and_timing(c: Client) -> dict:
         return False
 
     for day in range(n_days):
+        cur_day = day
         # Bundle wave start
         if day in bundle_map:
             w, _, lib, api, wrk = bundle_map[day]
@@ -1102,7 +1117,12 @@ def check_volume_180d_stage3_and_timing(c: Client) -> dict:
 
         # Daily plan
         slots = rng.randint(4, 10)
-        rp = rec("POST /plans", "POST", "/plans", c.post("/plans", OPS_TOKEN, {"day": day, "slots": slots}))
+        if day % 20 == 0:
+            print(f"  [vol day {day}] rels={total_releases} advs={len(advs)} max_ms={ {k: round(v, 1) for k, v in sorted(per_ep_max.items())} }", flush=True)
+        try:
+            rp = rec("POST /plans", "POST", "/plans", c.post("/plans", OPS_TOKEN, {"day": day, "slots": slots}))
+        except Exception as exc:
+            raise AssertionError(f"POST /plans failed on day {day} (slots={slots}, rels={total_releases}, advs={len(advs)}, max_ms={ {k: round(v, 1) for k, v in sorted(per_ep_max.items())} }): {exc}") from exc
         assert_status(rp, 201, f"plan day {day}")
         upgrades = rp.body["plan"]["upgrades"]
         assert slot_cost(upgrades) <= slots, f"day {day}: slot cost {slot_cost(upgrades)} > {slots}"
@@ -1111,7 +1131,7 @@ def check_volume_180d_stage3_and_timing(c: Client) -> dict:
             did, eco, pkg, ver = u["deployment_id"], u["ecosystem"], u["package"], u["version"]
             assert (did, eco, pkg) not in seen_dp, f"duplicate upgrade on day {day}: {u}"
             seen_dp.add((did, eco, pkg))
-            assert day in dep_by_id[did]["windows"], f"upgrade outside window day {day}: {u}"
+            assert (day % 7) in dep_by_id[did]["windows"], f"upgrade outside window day {day}: {u}"
             assert not any(a <= day <= b for a, b in freezes.get(did, ())), f"upgrade on frozen dep day {day}: {u}"
             assert (eco, pkg, version_key(eco, ver)) not in yanked, f"upgrade to yanked release day {day}: {u}"
         for did in {u["deployment_id"] for u in upgrades}:

@@ -1,13 +1,22 @@
 # Verifier state
 
-- **Task:** Stage 3 prep (requirements registry, checks, grader contract, private loss scorer) on `stage-3-prep`
-- **Branch:** `stage-3-prep` (branched from `838ae58a1d4c1a1358724f5755fafb0ff4b80a82` / `main`)
-- **Stage status:** Stage 1 locked (`48126b1b70d0e82dd2e42ced18f4e19bd9d46569`), Stage 2 locked (`b8ad97289383f2e3b855213af95afe357f254653`), Stage 3 prep complete (no `stage-3/` code yet).
-- **Artifacts added:**
-  - `notes/requirements.md`: Stage 3 registry (`S3-001`..`S3-045`) + Stage 3 grader contract verified from `~/darkfactory/starfield/challenges/exposure/test/{world_3.py,stage_3/test_sample.py,conftest.py}`.
-  - `notes/verify_stage3.py`: independent pure-stdlib black-box suite (`functional`, `upgrade`, `concurrency`, `durability`, `volume`, `all`).
-  - Private loss scorer/generator: `C:\df\r7\work\scorer-s3\score_stage3.py` (outside repo, verifier-only; 4 full-size profiles `standard`, `shared`, `staggered`, `dense_deps` with disjoint `validation` and `held_out` seed sets).
-- **Checks run:** `python -m py_compile` on both scripts + unit sanity checks on `compute_tops`, `slot_cost`, `in_range`, `version_key`.
-- **Stage 3 candidate budget:** 0 before baseline PASS; after baseline PASS, up to 2 strategist candidates (1 hour each), evaluated individually on `validation` set and once on `held_out` set after freeze.
-- **Open items:** None for prep.
-- **Next action:** Lead merges `stage-3-prep` into `main`, then hands Stage 3 implementation to the builder to copy `stage-2/` to `stage-3/` and extend it.
+- **Task:** Stage 3 baseline recheck verdict on `4e56dde8a4c9f88e2adffc9013611785f5fdc983` (`stage-3-impl`, Reserve takeover commit)
+- **Branch:** `stage-3-verdict-4e56dde8` (branched directly from `4e56dde8a4c9f88e2adffc9013611785f5fdc983`; `stage-1/`, `stage-2/`, `stage-3/`, `stage-3-impl`, prior verdict branches, and `main` untouched)
+- **Last verified revision:** `4e56dde8a4c9f88e2adffc9013611785f5fdc983`
+- **Verdict:** **BLOCKED** (Stage 3 baseline recheck)
+- **Blocking defect:** `S3-043` / `S1-008` — both cold 180-day max-volume runs failed the `500 ms` verifier half-limit gate (`verify_stage3_corrected.py`, byte-equivalent to `notes/verify_stage3.py` from `828fcdf`, `--mode all`, fresh container `--cpus 2 --memory 3g`, seed `20261223`, `SIGKILL` before volume):
+  - **Run 1 (`C:\df\r7\work\verify-s3-4e56dde8-run1\verify-stage3-all.json`):** `9/10 PASS`, `volume_180d_stage3_and_timing` **FAIL** — **`over_0.5s=1`**, `over_1.0s=0`, slowest **`525.149 ms`** (`POST /plans`, day 177), `loss=1481679137`, `requests_timed=8689`, total ms `176044.27`.
+  - **Run 2 (`C:\df\r7\work\verify-s3-4e56dde8-run2\verify-stage3-all.json`):** `9/10 PASS`, `volume_180d_stage3_and_timing` **FAIL** — **`over_0.5s=1`**, `over_1.0s=0`, slowest **`631.741 ms`** (`POST /plans`, day 160), `loss=1481679137`, `requests_timed=8689`, total ms `179217.27`.
+  - **Measurement note:** `docker ps` was empty throughout, but the host was **not idle** (external Windows `python` process using `~822.5%` CPU / ~8.2 of 16 logical cores; `vmmemwsl` ~3%; total host CPU `~63-81%`). Total volume time rose from `127-132 s` (`68c8c8c1`) to `176-179 s` (Reserve runs: `171-177 s`), and `POST /freezes`/`POST /yanks` rose from `~7.5 ms` to `~30 ms`. Reserve's own 8 runs (`reserve-s3-1..8`) also breached `500 ms` in 5/8 runs (`511.85`–`658.11 ms`, including one `631.56 ms` scan), and `reserve-s3-3` hit `492.32 ms`.
+  - **Other endpoint max ms (Run 1 / Run 2):** `GET /summary?as_of` `39.24` / `214.88`, `POST /releases` `42.55` / `147.76`, `POST /deployments/{id}/scans` `74.86` / `144.48`, `POST /advisories` `61.32` / `90.61`, `GET /deployments/{id}?as_of` `36.53` / `83.58`, `GET /exposures` `51.42` / `82.58`, `GET /exposures?as_of` `49.58` / `78.10`, `GET /summary` `50.41` / `63.24`, `POST /advisories/{id}/exploited` `29.73` / `56.90`, `POST /yanks` `30.03` / `30.87`, `POST /freezes` `30.82` / `30.25`.
+- **Passing checks:**
+  - Official checker (`--stage 3 --mode isolated`, run_id `3f296712e5e1452b82ffff085a2505c7`, report `C:\df\r7\work\checks\s3-4e56dde8\report.json`): `state: completed`, Stage 1 `8/8`, Stage 2 `12/12`, Stage 3 `6/6`, Stage 4 probe `fail` (`0/6`, `overshoot: null`), `claimed_stage: "3"`.
+  - No-network smoke check (`--network none`): `/health` and `/dashboard` HTTP `200` (`NONET_OK 200 200`).
+  - `verify_stage3_corrected.py`: `functional` **`6/6 PASS`**, `upgrade_from_stage2_export` **PASS**, `concurrency_50_stage3` **PASS**, `durability_sigkill_stage3` **PASS** in both Run 1 and Run 2.
+  - Dashboard UI regression (`verify_stage2_ui_828fcdf.py`): **`7/7 PASS`** (`C:\df\r7\work\ui-s3-4e56dde8\verify-stage2-ui.json`, 9 screenshots, `off_origin_requests: []`, `page_errors: []`; pixel-raster viewing unavailable in ACP bridge).
+  - Stage 2 regression (`verify_stage2_de24207.py --mode functional`): `9/10 PASS` (`C:\df\r7\work\verify-s2-on-s3-4e56dde8\verify-stage2-functional.json`; 1 expected Stage 2 dict-equality diff at line 339 lacking `"requires": []`).
+  - Repo hygiene: `stage-1/` vs `stage-1-locked` empty; `stage-2/` vs `stage-2-locked` empty; no `stage-4/`.
+  - Code audit of Reserve's caching (`GLOBAL_CLOSING`, `GLOBAL_TARGET`, `GLOBAL_REQMAP`, `GLOBAL_RELEASE`, `GLOBAL_ATTEMPTS`, `RELEASES_SNAPSHOT`, `HISTORY_INDEX`): no cache-poisoning bug found; `replace()` clears all caches and `HISTORY_INDEX`, missing releases are not cached globally, and `GLOBAL_ATTEMPTS` keys on `did`, `targets`, `dep_selected`, remaining slots, `relevant` slot groups, and per-package `RELEASE_GENERATION`.
+- **Non-blocking NOTE retained:** `S1-066` unkeyed SHA-256 export checksum.
+- **Open items:** Private loss scorer (`S3-044`) remains deferred until baseline `PASS`. Zero `r7-verifier-*` containers/images remain.
+- **Next action:** Lead decides whether to rerun `4e56dde8a4c9f88e2adffc9013611785f5fdc983` once the external host CPU load clears, or request another optimization pass (e.g. reducing `copy.deepcopy` in `put()`, PyPy GC pressure, and `POST /plans` day 160–177 cost) for repeatable sub-500 ms headroom.
