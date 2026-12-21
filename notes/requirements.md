@@ -528,3 +528,40 @@ Requirements from `C:\df\spec\stage-4.md` (cumulative with Stage 1–3; `S1-xxx`
   - `risk(day, exposures, truth=False, flags=None)`: skips accepted exposures (`until(...) is not None`), multiplies `weight(criticality(day), severity_on(day), exploited_day(truth), day, due)` where `truth=True` uses `truly` exploitation start day even before the delayed `since` flag arrived.
   - `audit`: runs `world_3.audit` then checks `world_3.past(world, as_of, known)` for every `(known, as_of)` recorded.
   - Note on `stage_4/test_sample.py`: 6 smoke tests covering amendment, withdrawal (`409 withdrawn`), late scan (`409 stale_time` at day 5 when max day is 20), acceptance (`risk == 0` today, `50` at `as_of=4`), `exploited` with `since`, and a 28-day small quarter simulation (`sim.audit(played, days="all")`).
+
+## Verification Result - Stage 4 Baseline Verdict (`6189d30fe8b343f58158f621f23d1c264b2cede5`)
+
+- **Verdict:** **BLOCKED** (single surgical defect: `S4-039` / `S4-017` Stage 3 import floor-day reopen; all other checks, official grader, volume, UI, and 5-profile validation scorer PASS)
+- **Checked product revision:** `6189d30fe8b343f58158f621f23d1c264b2cede5` (branch `stage-4-impl`, parent `84b49d9179d8cb5d3c682908b39c3b694c267c4d`)
+- **Stage diffs & repo hygiene:**
+  - `stage-1/` vs `stage-1-locked`: **empty**.
+  - `stage-2/` vs `stage-2-locked`: **empty**.
+  - `stage-3/` vs `stage-3-locked`: **empty**.
+  - `notes/` diff vs `84b49d9179d8cb5d3c682908b39c3b694c267c4d`: only `notes/state/reserve.md` and `notes/usage/reserve.md`.
+- **Blocking defect (`S4-039` / `S4-017` — `s3_import_same_day_reopen`):**
+  - Repro: import a Stage 3 export whose highest `day` is `20` containing open exposure `(d1, A1)` with `opened_day=5`. On day `20` (valid, not `< 20`), scan `d1` with fixed version `1.1.0` (closes `(d1, A1)`), then scan `d1` with vulnerable version `1.0.0` (reopens `(d1, A1)`).
+  - Expected: `opened_day == 20`. Actual: `opened_day == 5`.
+  - Root cause: `stage-4/server.py` lines `327` (`recompute_pair`) and `1053` (`interval_opened`) overwrite the computed start day with `IMPORTED_OPENED[(did, aid)]` whenever `start <= floor` / `result <= floor` (`20 <= 20`). Fix: apply `IMPORTED_OPENED` only when the interval's opening moment is the synthetic imported moment (`seq == 0`), or track `start_seq == 0`.
+- **Official checker (`--track exposure --repo /mnt/c/df/r7/work/clean-s4-6189d30f --stage 4 --mode isolated --out /mnt/c/df/r7/work/checks/s4-6189d30f`):** `state: "completed"`, `run_id: "918839a9fd2e47fba631bb756196280f"`, Stage 1 `8/8`, Stage 2 `12/12`, Stage 3 `6/6`, Stage 4 `6/6`, `highest_contiguous: 4`, `claimed_stage: "4"`, `leaks: 0`, `fabrications: 0`.
+- **No-network smoke (`--network none`):** `/health` HTTP `200`, `/dashboard` HTTP `200` (`NONET_OK 200 200`).
+- **Independent Stage 4 suite (`notes/verify_stage4.py`, fresh `--cpus 2 --memory 3g`):**
+  - `functional`: **`7/7 PASS`** (`amendments_and_withdrawals`, `late_exploited_since`, `exposures_over_time_and_fix_by`, `late_scans_and_last_scan_day`, `known_and_as_of_history`, `acceptances_and_rule4`, `export_import_stage4`).
+  - `upgrade`: **`1/1 PASS`** (`upgrade_from_stage3_export`).
+  - `concurrency`: **`1/1 PASS`** (`concurrency_50_stage4`, 50 threads, 0 errors).
+  - `durability`: **`1/1 PASS`** (`durability_sigkill_stage4`, `docker restart --signal KILL`).
+  - `volume`: **`1/1 PASS`** (`102.78 s`, `180` days, `1900` releases, `540` advisories, `8966` timed requests, slowest **`166.44 ms`** `GET /summary?as_of` day 160, `POST /plans` max `70.0 ms`, `GET /exposures?as_of&known` max `85.78 ms`, `over_0.5s=0`, `over_1.0s=0`).
+- **Extra independent edge probes (`probe_s4_edges.py`):** `7/8 PASS`, **`1 FAIL`** (`s3_import_same_day_reopen`). Passing: `known_check_order_and_rbac`, `known_excludes_late_exploited_since`, `acceptance_on_withdrawn_and_rbac`, `acceptance_suppresses_overdue_and_plan`, `same_day_scan_amend_moment_order`, `stage4_amendment_eco_validation`, `known_after_late_scan_on_later_day`.
+- **Regressions:**
+  - Stage 3 (`verify_stage3_corrected.py --mode functional`): **`6/6 PASS`**.
+  - Stage 2 (`verify_stage2_de24207.py --mode functional`): `9/10 PASS` (sole expected strict dict-equality diff at `ecosystems_isolation_and_ordering`).
+  - Dashboard UI (`verify_stage2_ui_828fcdf.py` via `df-harness-runner`): **`7/7 PASS`** (9 screenshots, `off_origin_requests: []`, `page_errors: []`; pixel-raster viewing unavailable in ACP bridge).
+- **Private Stage 4 loss scorer — baseline `validation` set (full-size 180-day profiles; `held_out` NOT run; `C:\df\r7\work\scorer-s4-6189d30f\validation.json`):**
+  - `standard`: `loss=1585960405` (`told=1582802351`), `requests_timed=8864`, slowest `290.04 ms` (`GET /exposures?as_of&known`), `POST /plans` max `111.44 ms`, `GET /exposures?as_of&known` max `290.04 ms`, `GET /summary?as_of&known` max `187.9 ms`, `over_0.5s=0`, `over_1.0s=0`
+  - `shared`: `loss=2168000279` (`told=2160673161`), `requests_timed=7548`, slowest `295.47 ms` (`GET /exposures?as_of&known`), `POST /plans` max `193.43 ms`, `GET /exposures?as_of&known` max `295.47 ms`, `GET /summary?as_of&known` max `230.85 ms`, `over_0.5s=0`, `over_1.0s=0`
+  - `staggered`: `loss=1715241609` (`told=1711415914`), `requests_timed=9210`, slowest `298.834 ms` (`GET /exposures?as_of&known`), `POST /plans` max `202.91 ms`, `GET /exposures?as_of&known` max `298.83 ms`, `GET /summary?as_of&known` max `286.3 ms`, `over_0.5s=0`, `over_1.0s=0`
+  - `dense_deps`: `loss=2323226425` (`told=2318806734`), `requests_timed=8619`, slowest `314.328 ms` (`GET /summary?as_of&known`), `POST /plans` max `249.88 ms`, `GET /exposures?as_of&known` max `274.92 ms`, `GET /summary?as_of&known` max `314.33 ms`, `over_0.5s=0`, `over_1.0s=0`
+  - `interrupted`: `loss=1599702661` (`told=1591378382`), `requests_timed=7971`, slowest `261.027 ms` (`GET /summary?as_of&known`), `POST /plans` max `221.14 ms`, `GET /exposures?as_of&known` max `184.94 ms`, `GET /summary?as_of&known` max `261.03 ms`, `over_0.5s=0`, `over_1.0s=0`
+  - **Aggregate validation `TOTAL_LOSS`:** **`9392131379`** | **Overall max request:** **`314.328 ms`** (`over_0.5s_total=0`, `over_1.0s_total=0`).
+  - Observation (non-blocking): `GET /exposures?as_of&known` and `GET /summary?as_of&known` peaked at `261-314 ms` across full-size profiles (`~186 ms` headroom under `500 ms`), driven by recomputing historical intervals across all deployments/advisories.
+- **Non-blocking NOTEs retained:** `S1-066` unkeyed SHA-256 export checksum; `s3_import_same_day_reopen` is blocking until fixed.
+- **Cleanup:** Zero `r7-verifier-*` containers or images remain.
