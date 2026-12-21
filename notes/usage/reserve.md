@@ -26,3 +26,10 @@
   r7-reserve-s4-svc (:19041), r7-reserve-s3prev-svc (:19042),
   r7-reserve-s2prev-svc (:19043); all removed after use. Output dirs
   under C:\df\r7\work\verify-s4-*, verify-s3-on-s4-*, checks\s4-r1.
+- Item: Stage 4 S4-039 fix (stage-4/server.py, seq==0 guard for
+  IMPORTED_OPENED in recompute_pair and interval_opened).
+- Model: muse-ember-1.1 (OpenCode Go), effort high.
+- Compute: targeted repro (C:\df\r7\work\repro_s4_039.py) + verify_stage4
+  functional/upgrade/durability + official checker `--stage 4`
+  (checks\s4fix-r1, stages 1-4 pass). Containers r7-reserve-s4fix-svc
+  (:19041), r7-reserve-s4fix-prev3 (:19042); removed after use.

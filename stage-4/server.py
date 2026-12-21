@@ -307,24 +307,24 @@ def recompute_pair(did, aid):
     eco, pkg = a['ecosystem'], a['package']
     key = exposure_key(did, aid)
     pevents = pkg_events_all(did, eco, pkg); aevents = adv_events_all(aid)
-    i = j = 0; version = None; bounds = None; active = False; holds = False; start = None
+    i = j = 0; version = None; bounds = None; active = False; holds = False; start = None; start_seq = None
     while i < len(pevents) or j < len(aevents):
         if j >= len(aevents) or (i < len(pevents) and (pevents[i][0], pevents[i][1]) < (aevents[j][0], aevents[j][1])):
-            day, _seq, version = pevents[i]; i += 1
+            day, seq, version = pevents[i]; i += 1
         else:
-            day, _seq, kind, ranges = aevents[j]; j += 1
+            day, seq, kind, ranges = aevents[j]; j += 1
             if kind == 'withdrawn': active = False
             else: active = True; bounds = ranges_parsed(ranges, eco)
         nh = active and version is not None and bounds is not None and in_parsed(version, eco, bounds)
-        if nh and not holds: start = day
-        if not nh: start = None
+        if nh and not holds: start = day; start_seq = seq
+        if not nh: start = None; start_seq = None
         holds = nh
     if not holds:
         if key in S['exposures']: delete('exposures', key)
         return
     opened = start
     imp = IMPORTED_OPENED.get((did, aid))
-    if imp is not None and start is not None and start <= S['meta'].get('floor', 0): opened = imp
+    if imp is not None and start_seq == 0: opened = imp
     rec = {'deployment_id': did, 'advisory_id': aid, 'ecosystem': eco, 'package': pkg,
            'opened_day': opened, 'fix_by': opened + sev_days(a['severity']), 'version': version}
     if S['exposures'].get(key) != rec: put('exposures', key, rec)
@@ -1029,7 +1029,7 @@ def interval_opened(did, aid, eco, pevents, av):
     active = av['published'] and not av['withdrawn']
     bounds = ranges_after
     floor = S['meta'].get('floor', 0)
-    result = None
+    result = None; result_seq = None
     while i >= 0 or j >= 0:
         take_pkg = False
         if i >= 0 and j >= 0: take_pkg = (pevents[i][0], pevents[i][1]) > (aevents[j][0], aevents[j][1])
@@ -1038,7 +1038,7 @@ def interval_opened(did, aid, eco, pevents, av):
             eday = pevents[i][0]
             vbefore = pevents[i - 1][2] if i > 0 else None
             holds_before = active and vbefore is not None and bounds is not None and in_parsed(vbefore, eco, bounds)
-            if not holds_before: result = eday; break
+            if not holds_before: result = eday; result_seq = pevents[i][1]; break
             version = vbefore; i -= 1
         else:
             eday = aevents[j][0]
@@ -1046,11 +1046,13 @@ def interval_opened(did, aid, eco, pevents, av):
             elif aevents[j - 1][2] == 'withdrawn': ab_active = False; ab_bounds = bounds
             else: ab_active = True; ab_bounds = ranges_parsed(aevents[j - 1][3], eco)
             holds_before = ab_active and version is not None and ab_bounds is not None and in_parsed(version, eco, ab_bounds)
-            if not holds_before: result = eday; break
+            if not holds_before: result = eday; result_seq = aevents[j][1]; break
             active = ab_active; bounds = ab_bounds; j -= 1
-    if result is None: result = pevents[0][0] if pevents else aevents[0][0]
+    if result is None:
+        result = pevents[0][0] if pevents else aevents[0][0]
+        result_seq = pevents[0][1] if pevents else aevents[0][1]
     imp = IMPORTED_OPENED.get((did, aid))
-    if imp is not None and result <= floor: return imp
+    if imp is not None and result_seq == 0: return imp
     return result
 
 

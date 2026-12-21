@@ -54,7 +54,22 @@
   - Official checker `--stage 4 --mode isolated`
     (run in WSL Ubuntu-24.04, out C:\df\r7\work\checks\s4-r1):
     stage 1 pass, stage 2 pass, stage 3 pass, stage 4 pass.
-- Open items: verifier baseline verdict on this revision (next seat
-  @azovbp/r7-verifier, when lead hands it over).
+- Verifier baseline verdict on 6189d30f: BLOCKED on S4-039/S4-017
+  (s3_import_same_day_reopen). Fixed in this commit: IMPORTED_OPENED is
+  now applied only when the opening event's seq == 0 (synthetic imported
+  moment), in recompute_pair (start_seq) and interval_opened
+  (result_seq); a same-day (day == floor) close+reopen after import now
+  reports the reopen day.
+- Verification of the fix (containers r7-reserve-s4fix-svc :19041,
+  r7-reserve-s4fix-prev3 :19042; removed afterwards):
+  - Repro C:\df\r7\work\repro_s4_039.py ALL PASS: stage-3 exposure
+    opened_day 5 preserved after import; day-20 fixed scan closes it;
+    day-20 vulnerable scan reopens at opened_day 20 on current,
+    as_of=20 and as_of=20&known=20 reads.
+  - verify_stage4.py functional 7/7 PASS, upgrade PASS, durability
+    SIGKILL PASS.
+  - Official checker `--stage 4 --mode isolated`
+    (out C:\df\r7\work\checks\s4fix-r1): stages 1-4 pass.
+- Open items: verifier quick recheck on this revision (S4-039).
 - Next action: none for reserve until lead/verifier respond. Do not run
   heavy benchmarks concurrently with the verifier.
