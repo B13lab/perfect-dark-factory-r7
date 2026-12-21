@@ -400,7 +400,7 @@ def make_plan(b):
         if key not in target_cache:
             eco = e['ecosystem']; current = parse_version(e['version'], eco)
             advisory = S['advisories'][e['advisory_id']]
-            target_cache[key] = [v for v in releases.get((eco, e['package']), ()) if current < parse_version(v, eco) and not matches(v, advisory)]
+            target_cache[key] = tuple(v for v in releases.get((eco, e['package']), ()) if current < parse_version(v, eco) and not matches(v, advisory))
         return target_cache[key]
 
     candidates = sorted((e for e in S['exposures'].values()
@@ -509,7 +509,9 @@ def make_plan(b):
             did = e['deployment_id']
             if (did, e['ecosystem'], e['package']) in used: continue
             dep_selected = selected_keys.get(did, ())
-            cache_key = (did, e['advisory_id'], dep_selected, slot_count, groups_key)
+            # Advisories that admit the same ordered target versions lead to
+            # exactly the same constraint search for this deployment/package.
+            cache_key = (did, e['ecosystem'], e['package'], target_versions(e), dep_selected, slot_count, groups_key)
             if cache_key not in attempts:
                 attempts[cache_key] = try_exposure(e, 30)
             found = attempts[cache_key]
