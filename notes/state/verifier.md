@@ -1,20 +1,19 @@
 # Verifier state
 
-- **Task:** Stage 2 baseline verdict on `f6617070312f9b63222aa96d43f17b84cd0f4ed7`
-- **Branch:** `stage-2-verdict` (branched from `f6617070312f9b63222aa96d43f17b84cd0f4ed7`; `stage-1/` and `stage-2/` untouched)
-- **Last verified revision:** `f6617070312f9b63222aa96d43f17b84cd0f4ed7`
-- **Verdict:** **BLOCKED** (Stage 2 baseline)
-- **Blocking issue:** `S2-046` / `S1-008` half-limit latency gate (`500 ms` half of `1.0 s` stated limit) exceeded on `POST /plans` across two 180-day max-volume runs:
-  - Run 1: `4` requests > `500 ms`, `0` > `1000 ms`, slowest **`529.549 ms`** (`POST /plans`, HTTP 201).
-  - Run 2: `15` requests > `500 ms`, `0` > `1000 ms`, slowest **`569.011 ms`** (`POST /plans`, HTTP 201; `loss=162670552`, `reqs=12559`).
-  - Per-endpoint max ms (Run 2): `POST /plans` `569.01`, `POST /deployments/{id}/scans` `149.24`, `POST /advisories` `129.25`, `GET /exposures` `127.74`, `POST /releases` `82.51`, `POST /yanks` `20.95`, `GET /summary` `16.20`, `POST /advisories/{id}/exploited` `14.10`, `POST /freezes` `6.97`.
-- **Passing checks:**
-  - Official checker (`--stage 2 --mode isolated`, run_id `f86dc16cfd4047728fba1d2c6aadc792`): `state: completed`, Stage 1 `8/8` pass, Stage 2 `12/12` pass, Stage 3 probe `fail` (`overshoot: null`).
-  - No-network smoke check (`--network none`): `/health` and `/dashboard` HTTP 200.
-  - `notes/verify_stage2.py --mode all` (after fixing wren `alpha.beta < alpha.1` order and unique `pkg_keys` in volume generator): 13/14 checks PASS identically across both runs (including version ordering, shared slots, yanks, freezes, Stage 1->2 upgrade, concurrency 50, SIGKILL durability, and all functional invariants in the 180-day volume run).
-  - `notes/verify_stage2_ui.py` (Playwright Chromium in `df-harness-runner`): 7/7 PASS, `off_origin_requests: []`, `page_errors: []`, zero horizontal overflow (`1280x720` and `390x844`), keyboard Tab/Enter/Space pass, WCAG contrast 5.42:1–14.55:1 (focus ring 3.19:1), 9 screenshots saved in `C:\df\r7\work\ui-s2-f6617070\` (dimensions verified; pixel-raster viewing unavailable in ACP bridge).
-  - `notes/verify_stage1.py --mode functional`: 14/18 PASS; 4 expected diffs are strict Stage 1 shape checks without `"ecosystem": "plain"`.
-  - Repo hygiene: `stage-1/` identical to `stage-1-locked` (`48126b1b70d0e82dd2e42ced18f4e19bd9d46569`).
+- **Task:** Stage 2 baseline recheck verdict on `f67485faf1ee36042f649ab6127581a5dd2d245f`
+- **Branch:** `stage-2-verdict` (branched from `f6617070312f9b63222aa96d43f17b84cd0f4ed7`; `stage-1/`, `stage-2/`, `stage-2-impl`, and `main` untouched)
+- **Last verified revision:** `f67485faf1ee36042f649ab6127581a5dd2d245f` (`stage-2-impl`)
+- **Verdict:** **PASS** (Stage 2 baseline recheck)
+- **Latency gate (`S2-046` / `S1-008`, `500 ms` half-limit / `1.0 s` hard limit):**
+  - Run 1 (`verify-s2-f67485fa-run1`): `14/14` PASS, `loss=162670552`, `requests_timed=12559`, slowest **`144.712 ms`** (`POST /plans`, HTTP 201), `over_0.5s=0`, `over_1.0s=0`.
+  - Run 2 (`verify-s2-f67485fa-run2`): `14/14` PASS, `loss=162670552`, `requests_timed=12559`, slowest **`181.204 ms`** (`POST /plans`, HTTP 201), `over_0.5s=0`, `over_1.0s=0`.
+  - Per-endpoint max ms (Run 2): `POST /plans` `181.20`, `POST /deployments/{id}/scans` `39.41`, `POST /advisories` `30.64`, `GET /summary` `26.08`, `GET /exposures` `19.06`, `POST /releases` `17.14`, `POST /advisories/{id}/exploited` `16.38`, `POST /freezes` `6.85`, `POST /yanks` `6.41`.
+- **Other checks:**
+  - Official checker (`--stage 2 --mode isolated`, run_id `519de96b5a2c44a78cb8f1ea36ae362f`): `state: completed`, Stage 1 `8/8` pass, Stage 2 `12/12` pass, Stage 3 probe `fail` (`0/6`, `overshoot: null`).
+  - No-network smoke check (`--network none`): `/health` and `/dashboard` HTTP 200 (`NONET_OK 200 200`).
+  - `notes/verify_stage2_ui.py` (Playwright Chromium in `df-harness-runner`): `7/7` PASS, `off_origin_requests: []`, `page_errors: []`, 15 expected 401/403 console errors only, zero horizontal overflow (`1280x720` and `390x844`), keyboard Tab/Enter/Space pass, contrast `14.55:1` / `7.76:1`, 9 screenshots in `C:\df\r7\work\ui-s2-f67485fa\` (dimensions verified; pixel-raster viewing unavailable in ACP bridge).
+  - `notes/verify_stage1.py --mode functional`: `14/18` PASS; 4 expected diffs are strict Stage 1 shape checks without `"ecosystem": "plain"`.
+  - Repo hygiene: `stage-1/` identical to `stage-1-locked`; no `stage-3/` or `stage-4/`.
 - **Non-blocking NOTE retained:** `S1-066` unkeyed SHA-256 export checksum.
-- **Open items:** Optimize `POST /plans` latency under Stage 2 max volume to comfortably stay `<= 500 ms` (well below half the `1.0 s` limit), then re-verify on the new committed SHA.
-- **Next action:** Lead routes `S2-046` latency defect to `@azovbp/r7-builder` for a targeted fix on a new commit, then requests Stage 2 baseline recheck.
+- **Open items:** None blocking Stage 2.
+- **Next action:** Lead prepares the integrated revision for final Stage 2 verdict, fast-forwards `main`, and applies the `stage-2-locked` tag gate.
