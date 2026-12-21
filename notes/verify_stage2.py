@@ -594,8 +594,8 @@ def check_version_ordering_all_ecosystems(c: Client) -> None:
         "plain": ["0.0.0", "0.9.9", "0.10.0", "1.0.0", "1.9.0", "1.10.0", "2.0.0"],
         "wren": [
             "1.0.0-alpha",
-            "1.0.0-alpha.1",
             "1.0.0-alpha.beta",
+            "1.0.0-alpha.1",  # Stage 2 spec: numeric pre-release id is newer than alphanumeric
             "1.0.0-beta",
             "1.0.0-beta.2",
             "1.0.0-beta.11",
@@ -1148,8 +1148,9 @@ def check_volume_180d_stage2_and_timing(c: Client, seed: int) -> dict[str, Any]:
     distinct = 67
     pkg_keys: list[tuple[str, str]] = []
     for i in range(n_pkgs):
-        eco = ECOSYSTEMS[(i + (i // distinct)) % 4]
+        eco = ECOSYSTEMS[(i + 2 * (i // distinct)) % 4]
         pkg_keys.append((eco, f"lib{i % distinct + 1:03d}"))
+    assert len(set(pkg_keys)) == n_pkgs, f"duplicate pkg_keys generated: {len(set(pkg_keys))} != {n_pkgs}"
 
     def mk_ver(eco: str, idx: int) -> str:
         if eco == "plain":
@@ -1394,10 +1395,18 @@ def check_volume_180d_stage2_and_timing(c: Client, seed: int) -> dict[str, Any]:
         by_label.setdefault(row["label"], []).append(row["ms"])
     per_endpoint_max = {lbl: round(max(vals), 2) for lbl, vals in sorted(by_label.items())}
     slowest_row = max(c.timings, key=lambda r: r["ms"])
-    over_05 = sum(1 for r in c.timings if r["ms"] > 500.0)
-    over_10 = sum(1 for r in c.timings if r["ms"] > 1000.0)
-    assert over_10 == 0, f"{over_10} requests exceeded 1.0s limit; slowest={slowest_row}"
-    assert over_05 == 0, f"{over_05} requests exceeded 0.5s half-limit; slowest={slowest_row}"
+    over_05_rows = [r for r in c.timings if r["ms"] > 500.0]
+    over_10_rows = [r for r in c.timings if r["ms"] > 1000.0]
+    over_05 = len(over_05_rows)
+    over_10 = len(over_10_rows)
+    summary_msg = (
+        f"loss={total_loss} releases={total_releases} advs={next_adv} yanks={yank_count} "
+        f"freezes={freeze_count} reqs={len(c.timings)} per_endpoint_max_ms={per_endpoint_max} "
+        f"slowest={slowest_row} over_0.5s={over_05} over_1.0s={over_10} "
+        f"slow_rows={over_05_rows[:20]}"
+    )
+    assert over_10 == 0, f"{over_10} requests exceeded 1.0s limit; {summary_msg}"
+    assert over_05 == 0, f"{over_05} requests exceeded 0.5s half-limit; {summary_msg}"
 
     return {
         "seed": seed,

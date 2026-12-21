@@ -1,13 +1,20 @@
 # Verifier state
 
-- **Task:** Stage 2 prep (requirements registry, API/volume/upgrade checks, Playwright UI checks, Stage 2 grader contract)
-- **Branch:** `stage-2-prep` (branched from `main` at `3cabfaef2ea029e837da70ca43f6cce8660dcbd9`; Stage 1 locked at `48126b1b70d0e82dd2e42ced18f4e19bd9d46569` / tag `stage-1-locked`)
-- **Stage 1 status:** Final **PASS** and locked (`stage-1/` untouched). Non-blocking NOTE on S1-066 unkeyed export checksum retained.
-- **Stage 2 registry:** `notes/requirements.md` (`S2-001`..`S2-048` appended; all `S1-001`..`S1-069` continue to apply; status `PENDING`).
-- **Stage 2 checks authored (syntax-checked & version comparator parity verified against `world_2.py`):**
-  - `notes/verify_stage2.py` (pure stdlib; covers `S2-001`..`S2-033`, `S2-044`..`S2-047`; modes: `functional`, `upgrade`, `concurrency`, `durability`, `volume`, `all`).
-  - `notes/verify_stage2_ui.py` (Playwright Chromium, runs inside `df-harness-runner`; covers `S2-034`..`S2-043`; desktop `1280x720` + phone `390x844` screenshots, off-origin request check, keyboard navigation, layout overflow, contrast estimates).
-  - Stage 1 regression continues via `notes/verify_stage1.py`.
-- **Stage 2 grader contract confirmed:** cumulative `stage_1` + `stage_2` suites; harness builds `<repo>/stage-1` as `--previous-base-url` upgrade container on the same isolated network; `df-harness-runner` provides Playwright + full Chromium (`channel="chromium"`) with `--unsafely-treat-insecure-origin-as-secure`; overshoot probe runs `stage_3 -x` (expected fail).
-- **Open items:** None for Stage 2 prep. No Stage 2 product code or `stage-2/` folder exists yet. Candidate budget is zero on stages 1–2 per `notes/decisions.md`.
-- **Next action:** Lead merges `stage-2-prep` into `main` and hands Stage 2 implementation to `@azovbp/r7-builder` (copy `stage-1/` to `stage-2/` and extend).
+- **Task:** Stage 2 baseline verdict on `f6617070312f9b63222aa96d43f17b84cd0f4ed7`
+- **Branch:** `stage-2-verdict` (branched from `f6617070312f9b63222aa96d43f17b84cd0f4ed7`; `stage-1/` and `stage-2/` untouched)
+- **Last verified revision:** `f6617070312f9b63222aa96d43f17b84cd0f4ed7`
+- **Verdict:** **BLOCKED** (Stage 2 baseline)
+- **Blocking issue:** `S2-046` / `S1-008` half-limit latency gate (`500 ms` half of `1.0 s` stated limit) exceeded on `POST /plans` across two 180-day max-volume runs:
+  - Run 1: `4` requests > `500 ms`, `0` > `1000 ms`, slowest **`529.549 ms`** (`POST /plans`, HTTP 201).
+  - Run 2: `15` requests > `500 ms`, `0` > `1000 ms`, slowest **`569.011 ms`** (`POST /plans`, HTTP 201; `loss=162670552`, `reqs=12559`).
+  - Per-endpoint max ms (Run 2): `POST /plans` `569.01`, `POST /deployments/{id}/scans` `149.24`, `POST /advisories` `129.25`, `GET /exposures` `127.74`, `POST /releases` `82.51`, `POST /yanks` `20.95`, `GET /summary` `16.20`, `POST /advisories/{id}/exploited` `14.10`, `POST /freezes` `6.97`.
+- **Passing checks:**
+  - Official checker (`--stage 2 --mode isolated`, run_id `f86dc16cfd4047728fba1d2c6aadc792`): `state: completed`, Stage 1 `8/8` pass, Stage 2 `12/12` pass, Stage 3 probe `fail` (`overshoot: null`).
+  - No-network smoke check (`--network none`): `/health` and `/dashboard` HTTP 200.
+  - `notes/verify_stage2.py --mode all` (after fixing wren `alpha.beta < alpha.1` order and unique `pkg_keys` in volume generator): 13/14 checks PASS identically across both runs (including version ordering, shared slots, yanks, freezes, Stage 1->2 upgrade, concurrency 50, SIGKILL durability, and all functional invariants in the 180-day volume run).
+  - `notes/verify_stage2_ui.py` (Playwright Chromium in `df-harness-runner`): 7/7 PASS, `off_origin_requests: []`, `page_errors: []`, zero horizontal overflow (`1280x720` and `390x844`), keyboard Tab/Enter/Space pass, WCAG contrast 5.42:1–14.55:1 (focus ring 3.19:1), 9 screenshots saved in `C:\df\r7\work\ui-s2-f6617070\` (dimensions verified; pixel-raster viewing unavailable in ACP bridge).
+  - `notes/verify_stage1.py --mode functional`: 14/18 PASS; 4 expected diffs are strict Stage 1 shape checks without `"ecosystem": "plain"`.
+  - Repo hygiene: `stage-1/` identical to `stage-1-locked` (`48126b1b70d0e82dd2e42ced18f4e19bd9d46569`).
+- **Non-blocking NOTE retained:** `S1-066` unkeyed SHA-256 export checksum.
+- **Open items:** Optimize `POST /plans` latency under Stage 2 max volume to comfortably stay `<= 500 ms` (well below half the `1.0 s` limit), then re-verify on the new committed SHA.
+- **Next action:** Lead routes `S2-046` latency defect to `@azovbp/r7-builder` for a targeted fix on a new commit, then requests Stage 2 baseline recheck.
