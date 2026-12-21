@@ -13,8 +13,8 @@ Build the Exposure service in C:\df\r7\perfect-dark-factory (WSL: /mnt/c/df/r7/p
 - Stage 1: PASSED and LOCKED at 48126b1b70d0e82dd2e42ced18f4e19bd9d46569 (tag stage-1-locked).
 - Stage 2: PASSED and LOCKED at b8ad97289383f2e3b855213af95afe357f254653 (tag stage-2-locked).
 - Stage 3: PASSED and LOCKED at dd4999ab93b9342da84f5423d273da9e262e93e5 (tag stage-3-locked). Candidate 1 deferral-cost ordering kept; candidate 2 rejected for timing gate; held-out TOTAL_LOSS 7228292994, max 229.8 ms; official checker Stage 1 8/8, Stage 2 12/12, Stage 3 6/6.
-- Stage 4: spec read in full. Next: verifier prepares Stage 4 requirements registry and checks (prep) before builder copies stage-3/ to stage-4/ and extends it. After baseline PASS, strategist record required (at most 2 candidates, up to 1 hour each) before final verdict.
-- All stages: stage-4 not started yet.
+- Stage 4: baseline PASS on df37dff9ec4a77d55c88b9dc2bc6b45280766e0c (implemented by Reserve; verifier notes b8bf7204cd73473f3b4380d5f05a27840922444b). Official checker Stage 1-4 pass; verify_stage4 functional 7/7, upgrade, concurrency, durability, volume 157.267/166.574 ms max, 0 over 500 ms; edge probes 8/8; Stage 3 regression 6/6; UI 7/7; baseline validation TOTAL_LOSS=9392131379. Strategist record complete: two candidates measured. Candidate 1 (unit value) wins 5/5 profiles, TOTAL_LOSS 7337953526 (-21.87%, mean delta -410835571 +/- 167376668 SE, 2.45 SE, leave-best-out 5.15 SE), max 269.735 ms, 0 over 500 ms; kept. Candidate 2 (group value) TOTAL_LOSS 6908330843 (-26.45%) but 502.157 ms POST /plans on dense_deps (over 500 ms gate), head-to-head not significant (0.78 SE); rejected. Candidate budget exhausted. Integrated revision on branch stage-4-integrated (candidate 1 tip b135d0c544b97b8a43cbf6520d1be6e9e4140d89 + lead notes commit) ready for verifier final verdict, official checker, and single held-out run.
+- All four stages: stage-4 final verdict pending.
 
 ## Decisions
 - Stage 1 locked at 48126b1b70d0e82dd2e42ced18f4e19bd9d46569; tag stage-1-locked.
