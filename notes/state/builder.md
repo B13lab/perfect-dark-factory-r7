@@ -1,9 +1,9 @@
 # Builder state
 
-Task: Stage 3 Exposure implementation on branch `stage-3-impl`.
-Last verified revision: Stage 3 source in accompanying commit based on `5811ceaa9da506c39136c916d6501bb36553c960`. Prepared dependency planning and crash-restart checks passed. Other prepared checks stop on expectations conflicting with the Stage 1 contract; full volume timing remains unverified.
-Open items: independent verifier verdict, corrected checks and maximum-volume timing. The inherited Stage 1 checksum provenance limitation remains.
-Next action: lead hands this revision and check discrepancies to the verifier.
+Task: Stage 3 planning latency fix on branch `stage-3-impl`.
+Last verified revision: source in accompanying commit based on `f6c2d4b668cf9f11e67512bcfb56212ccc5127df`. Corrected functional checks passed 6/6; the 180-day volume test completed but failed timing, with maximum plan latency 1240.973 ms and 41 requests above 500 ms.
+Open items: planning still exceeds the required latency gate; this is not ready for a passing verdict. The inherited Stage 1 checksum provenance limitation remains.
+Next action: continue profiling and optimizing planning, then repeat corrected functional and volume checks.
 
 Model: teams own deployments; deployments have current scan and configuration. Releases and advisories are feed records. An exposure exists for each matching deployment/advisory pair, retaining its opening day while the match persists. Plans select upgrades without changing scans. Caller identities own rotating tokens and idempotency records. Accepted commands advance the logical day; reset/import replace state atomically.
 
