@@ -523,7 +523,9 @@ def make_plan(b):
             GLOBAL_TARGET[key] = (generation, target_cache[key])
         return target_cache[key]
 
-    candidates = []; equiv_ids = {}; dep_crit = {}; adv_factor = {}
+    candidates = []; equiv_ids = {}; dep_crit = {}; adv_factor = {}; next_open = {}; freeze_spans = {}
+    for f in S['freezes'].values():
+        if f['until'] > day: freeze_spans.setdefault(f['deployment_id'], []).append((f['from'], f['until']))
     _deps = S['deployments']; _advs = S['advisories']; _dow = day % 7
     for e in S['exposures'].values():
         did = e['deployment_id']
@@ -543,7 +545,20 @@ def make_plan(b):
             _a = _advs[aid]
             factor = _a['severity'] * (10 if _a['exploited_day'] is not None and _a['exploited_day'] <= day else 1)
             adv_factor[aid] = factor
-        candidates.append((-(crit * factor * (5 if day > e['fix_by'] else 1)), did, aid, e, targets, eqid, (did, e['ecosystem'], e['package'])))
+        # Rank by what leaving the exposure open costs until this deployment
+        # can next be planned (its next window day that is not frozen), with
+        # the overdue multiplier applied on each day it takes effect. For a
+        # deployment that is plannable tomorrow this equals today's weight.
+        nxt = next_open.get(did)
+        if nxt is None:
+            nxt = day + 14
+            for d in range(day + 1, day + 15):
+                if d % 7 in _deps[did]['windows'] and not any(lo <= d <= hi for lo, hi in freeze_spans.get(did, ())):
+                    nxt = d; break
+            next_open[did] = nxt
+        pre = max(0, min(nxt - 1, e['fix_by']) - day + 1)
+        span = pre + 5 * (nxt - day - pre)
+        candidates.append((-(crit * factor * span), did, aid, e, targets, eqid, (did, e['ecosystem'], e['package'])))
     candidates.sort()
 
     def try_exposure(e, targets, max_added, relevant):
