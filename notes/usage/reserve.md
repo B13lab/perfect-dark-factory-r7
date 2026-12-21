@@ -16,3 +16,13 @@
   Containers used: r7-reserve-s3 (port 19761), r7-reserve-s2up (19764),
   r7-reserve-prof/prof2 (throwaway profile copies). All removed after use.
   Output dirs under C:\df\r7\work\reserve-s3-opt* and reserve-prof*.
+- Item: Stage 4 implementation (stage-4/server.py), takeover from locked
+  Stage 3 because Builder is out of quota.
+- Model: muse-ember-1.1 (OpenCode Go), effort high.
+- Compute: verify_stage4 functional/concurrency/upgrade/durability +
+  180-day volume (~100 s), verify_stage3 functional/upgrade/volume
+  (~111 s, loss 1472772836), verify_stage2 functional, and the official
+  checker `--stage 4 --mode isolated` (all stages pass). Containers:
+  r7-reserve-s4-svc (:19041), r7-reserve-s3prev-svc (:19042),
+  r7-reserve-s2prev-svc (:19043); all removed after use. Output dirs
+  under C:\df\r7\work\verify-s4-*, verify-s3-on-s4-*, checks\s4-r1.

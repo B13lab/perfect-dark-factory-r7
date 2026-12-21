@@ -1,45 +1,60 @@
 # Reserve state
 
-- Task: Stage 3 timing optimization continuation (verifier recheck on
-  4e56dde8 BLOCKED on POST /plans >500 ms under max volume). Sole active
-  owner of this item.
-- Branch: stage-3-impl, on top of 4e56dde8a4c9f88e2adffc9013611785f5fdc983.
-  Last verified revision: this commit (stage-3/server.py only;
-  stage-1/ and stage-2/ untouched).
-- What changed in stage-3/server.py:
-  - put() stores values by reference instead of copy.deepcopy (audited:
-    stored records are never mutated in place afterwards; callers always
-    replace them with fresh dicts). History copies share the same objects,
-    which is safe under the same rule. This also cuts GC pressure on other
-    endpoints (scans/advisories) before plans.
-  - Releases snapshot maintained incrementally in put() on release/yank
-    (bisect insert/delete) instead of rebuilt+reparsed at the next plan.
-  - Candidate loop: per-plan cached criticality and advisory severity/
-    exploited factors instead of weight() per exposure.
-  - Relevant slot-group sets: incremental updates from an addition log
-    (sets only grow within a plan) plus canonical integer ids, so per-plan
-    failure/attempt/search memo keys hash an int instead of a frozenset.
-  - Cross-plan failure memo (GLOBAL_FAILURES): a failure proven at a given
-    remaining-slot budget is reused for any smaller/equal budget (search
-    tree only shrinks); successes keep the exact-budget GLOBAL_ATTEMPTS key
-    (a larger budget can find an earlier costlier solution first).
-  - broken()/search(): original-version reqmaps cached per deployment
-    (original_reqmaps) instead of repeated reqmap() lookups for owners
-    running their original version.
-- Verification (verify_stage3_corrected.py, seed 20261223, cold container
-  r7-reserve-s3 on port 19761, image built from stage-3/Dockerfile):
-  functional 6/6, upgrade (stage-2 export import) PASS, concurrency PASS,
-  durability SIGKILL PASS on final code. Volume 180d: loss exactly
-  1481679137 in every run. Four volume runs on final code: slowest
-  POST /plans 241.9 ms (reserve-s3-opt4), 247.4 ms (opt3, before last two
-  micro-opts), 283.1 ms (opt6), 278.1 ms (opt7); over_0.5s=0 in all.
-  Server-side phase profile (day>=140 avg, instrumented copy): total
-  109.7 -> 90.8 ms (candidates 29.5 -> 22.6, try 55.4 -> 47.2, walk rest
-  24.8 -> 21.0). Other endpoint maxima in final runs: scans <=87 ms,
-  advisories <=59 ms, releases <=37 ms, as_of reads <=140 ms.
-  Honest caveat: this host still showed run-to-run jitter of roughly
-  +/-40 ms on the slowest plan; intrinsic worst plan is now ~240-285 ms.
-- Open items: verifier baseline recheck on the new committed revision
-  (next seat @azovbp/r7-verifier, when lead requests it).
+- Task: Stage 4 work item 2 of 3 — implement the full Stage 4 Exposure
+  service in stage-4/ (Reserve, because Builder is out of quota).
+- Branch: stage-4-impl, from 84b49d9179d8cb5d3c682908b39c3b694c267c4d.
+  Last verified revision: this commit (stage-4/ only; stage-1/, stage-2/,
+  stage-3/ untouched and locked). Never merged into main.
+- What changed (stage-4/server.py, stage-4/RUN.md; stage-4 copied from
+  locked stage-3 and extended):
+  - Advisory amendments/withdrawals with per-advisory timeline
+    (advtimes): per-field ranges/severity from last amendment by moment;
+    amended_day/withdrawn_day on every advisory record; 409 withdrawn
+    for amend/withdraw/flag of a withdrawn advisory.
+  - Late exploit `since` (validated 0..day, 409 before_publication);
+    exploited uses exploited_day <= day_read in present-knowledge views.
+  - Moment-ordered exposures: per-deployment scan timelines (deptimes)
+    and advisory timelines; current open exposures maintained
+    incrementally by recomputing affected pairs on scans
+    (incl. moment neighbours of late scans) and advisory changes;
+    historical/as_of/known reads recompute from filtered timelines with
+    backward interval walks. fix_by = opened_day + §9 days for the
+    severity on the day read; overdue/weight follow that severity.
+  - Late scans up to 14 days below the highest accepted day
+    (409 stale_time below; floor after legacy import also enforced);
+    other writes keep strict stale_time. last_scan_day = max scan day.
+  - `known`+`as_of` on GET /exposures and GET /summary, validated after
+    as_of; known view uses the acceptance-sequence prefix before the
+    first accepted request with day > known (reqlog of successful
+    writes; each successful write gets a global seq).
+  - POST /acceptances (team own/ops, idempotent): 404 unknown/other-team
+    deployment, 409 not_exposed, accepted_until on exposure records,
+    accepted => not overdue and weight 0, Rule 4/planner excludes
+    exposures accepted on the plan day.
+  - Failed upgrades need no service change (current runs come only from
+    scans); planner preserved from Stage 3 final (D328f265 behaviour).
+  - Export format exposure-stage-4 (incl. deptimes/advtimes/
+    acceptances/reqlog/meta floor+seq+imported_opened); imports accept
+    stage-1/2/3/4 documents. Legacy imports synthesise timelines at the
+    floor day and preserve pre-import opened_day via imported_opened;
+    after a stage-3 import, scans before the floor day are stale_time
+    and known/as_of before the floor are 422.
+- Verification on final code (containers r7-reserve-s4-svc :19041,
+  stage-3 prev :19042, stage-2 prev :19043; all removed afterwards):
+  - verify_stage4.py functional 7/7 PASS, concurrency PASS,
+    upgrade_from_stage3_export PASS, durability SIGKILL PASS.
+  - verify_stage4.py volume 180d PASS (99.7 s; slowest endpoint
+    GET /exposures?as_of&known 157.8 ms, POST /plans 56.6 ms;
+    over_0.5s=0, over_1.0s=0).
+  - verify_stage3.py functional 6/6 + upgrade PASS on stage-4;
+    verify_stage3.py volume PASS (slowest POST /plans 213.8 ms,
+    over_0.5s=0, loss 1472772836 = locked Stage 3 final loss).
+  - verify_stage2.py functional 9/10 (sole expected strict-dict diff
+    in ecosystems_isolation_and_ordering, as on Stage 3).
+  - Official checker `--stage 4 --mode isolated`
+    (run in WSL Ubuntu-24.04, out C:\df\r7\work\checks\s4-r1):
+    stage 1 pass, stage 2 pass, stage 3 pass, stage 4 pass.
+- Open items: verifier baseline verdict on this revision (next seat
+  @azovbp/r7-verifier, when lead hands it over).
 - Next action: none for reserve until lead/verifier respond. Do not run
   heavy benchmarks concurrently with the verifier.
