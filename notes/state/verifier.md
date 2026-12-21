@@ -1,13 +1,21 @@
 # Verifier state
 
-- **Task:** Stage 3 prep (requirements registry, checks, grader contract, private loss scorer) on `stage-3-prep`
-- **Branch:** `stage-3-prep` (branched from `838ae58a1d4c1a1358724f5755fafb0ff4b80a82` / `main`)
-- **Stage status:** Stage 1 locked (`48126b1b70d0e82dd2e42ced18f4e19bd9d46569`), Stage 2 locked (`b8ad97289383f2e3b855213af95afe357f254653`), Stage 3 prep complete (no `stage-3/` code yet).
-- **Artifacts added:**
-  - `notes/requirements.md`: Stage 3 registry (`S3-001`..`S3-045`) + Stage 3 grader contract verified from `~/darkfactory/starfield/challenges/exposure/test/{world_3.py,stage_3/test_sample.py,conftest.py}`.
-  - `notes/verify_stage3.py`: independent pure-stdlib black-box suite (`functional`, `upgrade`, `concurrency`, `durability`, `volume`, `all`).
-  - Private loss scorer/generator: `C:\df\r7\work\scorer-s3\score_stage3.py` (outside repo, verifier-only; 4 full-size profiles `standard`, `shared`, `staggered`, `dense_deps` with disjoint `validation` and `held_out` seed sets).
-- **Checks run:** `python -m py_compile` on both scripts + unit sanity checks on `compute_tops`, `slot_cost`, `in_range`, `version_key`.
-- **Stage 3 candidate budget:** 0 before baseline PASS; after baseline PASS, up to 2 strategist candidates (1 hour each), evaluated individually on `validation` set and once on `held_out` set after freeze.
-- **Open items:** None for prep.
-- **Next action:** Lead merges `stage-3-prep` into `main`, then hands Stage 3 implementation to the builder to copy `stage-2/` to `stage-3/` and extend it.
+- **Task:** Stage 3 baseline recheck verdict on `68c8c8c117aa44aa43e7aa5be5c0b0e27d2a8f24` (`stage-3-impl`)
+- **Branch:** `stage-3-verdict-68c8c8c1` (branched directly from `68c8c8c117aa44aa43e7aa5be5c0b0e27d2a8f24`; `stage-1/`, `stage-2/`, `stage-3/`, `stage-3-impl`, prior verdict branches, and `main` untouched)
+- **Last verified revision:** `68c8c8c117aa44aa43e7aa5be5c0b0e27d2a8f24`
+- **Verdict:** **BLOCKED** (Stage 3 baseline recheck)
+- **Blocking defect:** `S3-043` / `S1-008` — Run 1 failed the `500 ms` verifier half-limit gate (`notes/verify_stage3.py` from `828fcdf`, `--mode all`, fresh container `--cpus 2 --memory 3g`, seed `20261223`, `SIGKILL` before volume):
+  - **Run 1 (`C:\df\r7\work\verify-s3-68c8c8c1-run1\verify-stage3-all.json`):** `9/10 PASS`, `volume_180d_stage3_and_timing` **FAIL** — **`over_0.5s=1`**, `over_1.0s=0`, slowest **`601.437 ms`** (`POST /plans`, day 165), `loss=1481679137`, `requests_timed=8689`.
+  - **Run 2 (`C:\df\r7\work\verify-s3-68c8c8c1-run2\verify-stage3-all.json`):** `10/10 PASS`, `volume_180d_stage3_and_timing` **PASS** — `over_0.5s=0`, `over_1.0s=0`, slowest **`449.783 ms`** (`POST /plans`, day 173), `loss=1481679137`, `requests_timed=8689`.
+  - **Measurement note:** `docker ps` was empty before checker, builds, and Run 1. `r7-builder-s3-fast` started during Run 1 (~1 min before Run 2). Builder's own solo runs reported `529.503 ms` / `328.974 ms`, confirming `68c8c8c1` still breaches `500 ms` and lacks repeatable headroom.
+  - **Other endpoint max ms (Run 1 / Run 2):** `GET /exposures?as_of` `145.67` / `96.59`, `GET /deployments/{id}?as_of` `73.61` / `104.76`, `GET /summary?as_of` `79.25` / `101.38`, `POST /deployments/{id}/scans` `90.11` / `95.13`, `POST /advisories` `68.43` / `58.02`, `GET /summary` `35.03` / `63.95`, `GET /exposures` `41.13` / `39.38`, `POST /releases` `34.37` / `28.35`, `POST /yanks` `7.47` / `40.31`, `POST /advisories/{id}/exploited` `7.62` / `9.27`, `POST /freezes` `7.66` / `7.48`.
+- **Passing checks:**
+  - Official checker (`--stage 3 --mode isolated`, run_id `e7c0bd238f3f42e395bd43a9835e049a`, report `C:\df\r7\work\checks\s3-68c8c8c1\report.json`): `state: completed`, Stage 1 `8/8`, Stage 2 `12/12`, Stage 3 `6/6`, Stage 4 probe `fail` (`0/6`, `overshoot: null`), `claimed_stage: "3"`.
+  - No-network smoke check (`--network none`): `/health` and `/dashboard` HTTP `200` (`NONET_OK 200 200`).
+  - `notes/verify_stage3.py` (from `828fcdf`): `functional` **`6/6 PASS`**, `upgrade_from_stage2_export` **PASS**, `concurrency_50_stage3` **PASS**, `durability_sigkill_stage3` **PASS** in both Run 1 and Run 2.
+  - Dashboard UI regression (`notes/verify_stage2_ui.py`): **`7/7 PASS`** (`C:\df\r7\work\ui-s3-68c8c8c1\verify-stage2-ui.json`, 9 screenshots, `off_origin_requests: []`, `page_errors: []`; pixel-raster viewing unavailable in ACP bridge).
+  - Stage 2 regression (`notes/verify_stage2.py --mode functional`): `9/10 PASS` (`C:\df\r7\work\verify-s2-on-s3-68c8c8c1\verify-stage2-functional.json`; 1 expected Stage 2 dict-equality diff at line 339 lacking `"requires": []`).
+  - Repo hygiene: `stage-1/` vs `stage-1-locked` empty; `stage-2/` vs `stage-2-locked` empty; no `stage-4/`.
+- **Non-blocking NOTE retained:** `S1-066` unkeyed SHA-256 export checksum.
+- **Open items:** Builder is actively working on further `POST /plans` optimization (`r7-builder-s3-fast` observed running). Private loss scorer (`S3-044`) remains deferred until baseline `PASS`. Zero `r7-verifier-*` containers/images remain.
+- **Next action:** Wait for builder's next optimization commit on `stage-3-impl`, then recheck on an idle host.
