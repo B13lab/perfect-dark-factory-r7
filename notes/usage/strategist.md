@@ -1,2 +1,3 @@
 # Strategist usage
 - Stage 3 record, claude-sonnet-5-5, high effort. About 1 h elapsed for two candidates. Compute: 2 docker builds + 2 functional runs + 2 volume runs (~1.5 min each) using r7-strategist-c1/c2 on ports 19871/19872, removed. Spend not reported by the runtime.
+- Stage 4 record, claude-sonnet-5-5, high effort. One command hung about 10 minutes (stray python call on the Windows side) and was stopped. Compute: about 8 docker builds, 2 stage-4 volume runs, 6 stage-3-suite volume runs (~1-1.5 min each), 2 instrumented runs, functional runs. Containers r7-strategist-* on ports 19881-19887, all removed with their images. Spend not reported by the runtime.
