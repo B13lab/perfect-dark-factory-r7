@@ -17,7 +17,10 @@ DB.execute('PRAGMA synchronous=FULL')
 DB.execute('CREATE TABLE IF NOT EXISTS records (kind TEXT, id TEXT, value TEXT, PRIMARY KEY(kind,id))')
 DB.commit()
 OLD_KINDS = ('teams', 'deployments', 'tokens', 'used', 'releases', 'advisories', 'exposures', 'plans', 'keys', 'meta')
-KINDS = OLD_KINDS + ('yanks', 'freezes')
+STAGE2_KINDS = OLD_KINDS + ('yanks', 'freezes')
+KINDS = STAGE2_KINDS + ('history',)
+HISTORY_DAY = None
+HISTORY_KINDS = ('deployments', 'advisories', 'exposures', 'releases')
 S = {k: {} for k in KINDS}
 for kind, key, value in DB.execute('SELECT kind,id,value FROM records'):
     if kind in S:
@@ -33,11 +36,15 @@ def put(kind, key, value):
         RELEASE_INDEX.setdefault((value['ecosystem'], value['package']), set()).add(key)
     S[kind][key] = copy.deepcopy(value)
     DB.execute('INSERT OR REPLACE INTO records VALUES (?,?,?)', (kind, key, json.dumps(value, separators=(',', ':'))))
+    if HISTORY_DAY is not None and kind in HISTORY_KINDS:
+        put('history', json.dumps([kind, key, HISTORY_DAY], separators=(',', ':')), value)
 
 
 def delete(kind, key):
     S[kind].pop(key, None)
     DB.execute('DELETE FROM records WHERE kind=? AND id=?', (kind, key))
+    if HISTORY_DAY is not None and kind in HISTORY_KINDS:
+        put('history', json.dumps([kind, key, HISTORY_DAY], separators=(',', ':')), None)
 
 
 def replace(state):
@@ -191,9 +198,31 @@ def reconcile(dep, advisory, day):
         put('exposures', key, old)
 
 
+def via(dep, eco, target):
+    packages = {p['package']: p for p in dep['packages'] if p['ecosystem'] == eco}
+    edges = {name: [] for name in packages}
+    incoming = set()
+    for name, p in packages.items():
+        _, release = find_release(eco, name, p['version'])
+        for req in (release or {}).get('requires', []):
+            child = req['package']
+            if child in packages:
+                edges[name].append(child); incoming.add(child)
+    result = []
+    for root in sorted(set(packages) - incoming):
+        stack = [root]; seen = set()
+        while stack:
+            node = stack.pop()
+            if node in seen: continue
+            seen.add(node); stack.extend(edges[node])
+        if target in seen: result.append(root)
+    return result
+
+
 def presented(e):
     a = S['advisories'][e['advisory_id']]
-    return dict(e, exploited=a['exploited_day'] is not None, overdue=S['meta']['day'] > e['fix_by'])
+    dep = S['deployments'][e['deployment_id']]
+    return dict(e, via=via(dep, e['ecosystem'], e['package']), exploited=a['exploited_day'] is not None, overdue=S['meta']['day'] > e['fix_by'])
 
 
 def weight(e, day):
@@ -226,6 +255,7 @@ def reset(b):
         require(dep['deployment_id'] not in state['deployments'] and dep['team_id'] in state['teams'])
         state['deployments'][dep['deployment_id']] = dict(dep, packages=[], last_scan_day=None)
     replace(state)
+    baseline_history(0)
 
 
 def validate(route, body):
@@ -342,6 +372,11 @@ def mutate(route, b, path_id, identity):
             if owner == identity: delete('tokens', token)
         put('tokens', b['token'], identity); put('used', b['token'], True)
         return 200, {'token': {('team_id' if 'team_id' in b else 'role'): b.get('team_id', b.get('role')), 'day': day}}
+    return make_plan(b)
+
+
+def make_plan(b):
+    day = b['day']
     if str(day) in S['plans']: fail(409, 'already_planned')
     upgrades = []
     releases = {}
@@ -350,37 +385,73 @@ def mutate(route, b, path_id, identity):
     for (eco, name), versions in releases.items():
         versions.sort(key=lambda v: parse_version(v, eco))
     candidates = sorted(S['exposures'].values(), key=lambda e: (-weight(e, day), e['deployment_id'], e['advisory_id']))
-    used = set(); slot_groups = set(); slot_count = 0
+    used = {}; slot_groups = set(); slot_count = 0
     frozen = {f['deployment_id'] for f in S['freezes'].values() if f['from'] <= day <= f['until']}
-    # Release/advisory compatibility is the same across deployments in this plan.
-    # Keep the cache local so publication, scans, yanks and imports need no invalidation.
-    compatible = {}
-    parsed = {}
-    for e in candidates:
-        dep = S['deployments'][e['deployment_id']]
-        eco = e['ecosystem']; pair = (e['deployment_id'], eco, e['package'])
-        if pair in used or day % 7 not in dep['windows'] or e['deployment_id'] in frozen: continue
-        if eco == 'plain' and slot_count >= b['slots']: continue
-        a = S['advisories'][e['advisory_id']]
-        current_key = (eco, e['version'])
-        if current_key not in parsed: parsed[current_key] = parse_version(e['version'], eco)
-        current = parsed[current_key]
-        choice = None
-        for v in releases.get((eco, e['package']), ()):
-            group = (eco, e['package'], v)
-            if slot_count >= b['slots'] and group not in slot_groups: continue
-            target_key = (eco, v)
-            if target_key not in parsed: parsed[target_key] = parse_version(v, eco)
-            if not current < parsed[target_key]: continue
-            match_key = (e['advisory_id'], v)
-            if match_key not in compatible: compatible[match_key] = not matches(v, a)
-            if compatible[match_key]:
-                choice = v; break
-        if choice is not None:
-            used.add(pair)
-            group = (eco, e['package'], choice)
-            if eco == 'plain' or group not in slot_groups: slot_count += 1; slot_groups.add(group)
-            upgrades.append({'deployment_id': pair[0], 'ecosystem': eco, 'package': e['package'], 'version': choice})
+
+    def try_exposure(e, max_added):
+        dep = S['deployments'][e['deployment_id']]; did = e['deployment_id']; eco = e['ecosystem']
+        if day % 7 not in dep['windows'] or did in frozen: return None
+        original = {(p['ecosystem'], p['package']): p['version'] for p in dep['packages']}
+        existing = {(ecosystem, name): v for (d, ecosystem, name), v in used.items() if d == did}
+        target = (eco, e['package']); advisory = S['advisories'][e['advisory_id']]
+        if target in existing: return None
+
+        def cost(proposed):
+            groups = set(slot_groups); n = slot_count
+            for (ec, name), v in proposed.items():
+                group = (ec, name, v)
+                if ec == 'plain' or group not in groups: n += 1; groups.add(group)
+            return n
+
+        def broken(proposed):
+            selected = dict(existing); selected.update(proposed)
+            versions = dict(original); versions.update(selected)
+            for key, v in versions.items():
+                ec, name = key; _, release = find_release(ec, name, v)
+                for req in (release or {}).get('requires', []):
+                    dest = (ec, req['package'])
+                    if key not in selected and dest not in selected: continue
+                    target_version = versions.get(dest)
+                    if target_version is None or not matches(target_version, {'ecosystem': ec, 'ranges': [req['range']]}):
+                        return key, dest
+            return None
+
+        def search(proposed, seen):
+            if len(proposed) > max_added or cost(proposed) > b['slots']: return None
+            marker = tuple(sorted(proposed.items()))
+            if marker in seen: return None
+            seen.add(marker)
+            conflict = broken(proposed)
+            if conflict is None: return proposed
+            for key in conflict:
+                if key not in original or key in proposed or key in existing: continue
+                ec, name = key
+                for v in releases.get(key, ()):
+                    if parse_version(original[key], ec) < parse_version(v, ec):
+                        result = search(proposed | {key: v}, seen)
+                        if result is not None: return result
+            return None
+
+        for v in releases.get(target, ()):
+            if parse_version(original[target], eco) < parse_version(v, eco) and not matches(v, advisory):
+                result = search({target: v}, set())
+                if result is not None: return result
+        return None
+
+    # Repeat the ranked walk after each change until no feasible closure remains.
+    while True:
+        solution = None
+        for e in candidates:
+            found = try_exposure(e, 30)
+            if found:
+                solution = (e['deployment_id'], found); break
+        if solution is None: break
+        did, found = solution
+        for (ec, name), v in found.items():
+            used[(did, ec, name)] = v
+            group = (ec, name, v)
+            if ec == 'plain' or group not in slot_groups: slot_count += 1; slot_groups.add(group)
+            upgrades.append({'deployment_id': did, 'ecosystem': ec, 'package': name, 'version': v})
     plan = {'day': day, 'slots': b['slots'], 'upgrades': upgrades}
     put('plans', str(day), plan); return 201, {'plan': plan}
 
@@ -389,12 +460,50 @@ def checksum(data):
     return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode()).hexdigest()
 
 
+def baseline_history(day):
+    for kind in HISTORY_KINDS:
+        for key, value in S[kind].items():
+            put('history', json.dumps([kind, key, day], separators=(',', ':')), value)
+
+
+def as_of(q):
+    if 'as_of' not in q: return None
+    require(len(q['as_of']) == 1 and re.fullmatch(r'[0-9]+', q['as_of'][0]) is not None)
+    day = int(q['as_of'][0])
+    require(S['meta'].get('floor', 0) <= day <= S['meta']['day'])
+    return day
+
+
+def read_at(day, action):
+    if day is None: return action()
+    saved = {kind: S[kind] for kind in HISTORY_KINDS}; saved_day = S['meta']['day']
+    saved_index = {key: set(value) for key, value in RELEASE_INDEX.items()}
+    versions = {}
+    for key, value in S['history'].items():
+        kind, item, d = json.loads(key)
+        if d <= day and ((kind, item) not in versions or d > versions[(kind, item)][0]):
+            versions[(kind, item)] = (d, value)
+    try:
+        for kind in HISTORY_KINDS: S[kind] = {}
+        for (kind, item), (_, value) in versions.items():
+            if value is not None: S[kind][item] = value
+        RELEASE_INDEX.clear()
+        for key, r in S['releases'].items(): RELEASE_INDEX.setdefault((r['ecosystem'], r['package']), set()).add(key)
+        S['meta']['day'] = day
+        return action()
+    finally:
+        for kind in HISTORY_KINDS: S[kind] = saved[kind]
+        S['meta']['day'] = saved_day
+        RELEASE_INDEX.clear(); RELEASE_INDEX.update(saved_index)
+
+
 def migrate_stage1(state):
     state = copy.deepcopy(state)
     state['yanks'] = {}; state['freezes'] = {}
+    state['history'] = {}
     releases = {}
     for r in state['releases'].values():
-        r['ecosystem'] = 'plain'
+        r['ecosystem'] = 'plain'; r['requires'] = []
         releases[release_key('plain', r['package'], r['version'])] = r
     state['releases'] = releases
     for dep in state['deployments'].values():
@@ -460,13 +569,20 @@ class Handler(BaseHTTPRequestHandler):
             reset(self.read_body()); return 204, None
         if method == 'GET' and path == '/_test/export':
             data = copy.deepcopy(S)
-            return 200, {'format': 'exposure-stage-2', 'state': data, 'checksum': checksum(data)}
+            return 200, {'format': 'exposure-stage-3', 'state': data, 'checksum': checksum(data)}
         if method == 'POST' and path == '/_test/import':
             b = self.read_body()
             shape(b, ('format', 'state', 'checksum'))
-            require(b['format'] in ('exposure-stage-1', 'exposure-stage-2') and isinstance(b['state'], dict) and set(b['state']) == set(OLD_KINDS if b['format'] == 'exposure-stage-1' else KINDS) and all(isinstance(v, dict) for v in b['state'].values()) and b['checksum'] == checksum(b['state']))
-            state = migrate_stage1(b['state']) if b['format'] == 'exposure-stage-1' else b['state']
-            replace(state); return 204, None
+            formats = {'exposure-stage-1': OLD_KINDS, 'exposure-stage-2': STAGE2_KINDS, 'exposure-stage-3': KINDS}
+            require(b['format'] in formats and isinstance(b['state'], dict) and set(b['state']) == set(formats[b['format']]) and all(isinstance(v, dict) for v in b['state'].values()) and b['checksum'] == checksum(b['state']))
+            state = migrate_stage1(b['state']) if b['format'] == 'exposure-stage-1' else copy.deepcopy(b['state'])
+            if b['format'] == 'exposure-stage-2':
+                state['history'] = {}
+                for r in state['releases'].values(): r['requires'] = []
+            if b['format'] != 'exposure-stage-3': state['meta']['floor'] = state['meta']['day']
+            replace(state)
+            if b['format'] != 'exposure-stage-3': baseline_history(state['meta']['day'])
+            return 204, None
         auth = self.headers.get('Authorization', '')
         identity = S['tokens'].get(auth[7:]) if auth.startswith('Bearer ') else None
         if identity is None: fail(401, 'unauthenticated')
@@ -492,13 +608,19 @@ class Handler(BaseHTTPRequestHandler):
             dep = S['deployments'].get(path_id)
             if dep is None or (role == 'team' and identity != 'team:' + dep['team_id']): fail(404, 'not_found')
         if route == 'get_advisory': return 200, {'advisory': S['advisories'][path_id]}
-        if route == 'get_deployment': return 200, {'deployment': S['deployments'][path_id]}
+        if route == 'get_deployment':
+            q = parse_qs(url.query, keep_blank_values=True); require(set(q) <= {'as_of'})
+            day = as_of(q)
+            return 200, read_at(day, lambda: {'deployment': copy.deepcopy(S['deployments'][path_id])})
         if route == 'summary':
-            exposures = list(S['exposures'].values()); day = S['meta']['day']
-            return 200, {'day': day, 'open_exposures': len(exposures), 'overdue': sum(day > e['fix_by'] for e in exposures), 'exploited_open': sum(S['advisories'][e['advisory_id']]['exploited_day'] is not None for e in exposures), 'risk': sum(weight(e, day) for e in exposures)}
+            q = parse_qs(url.query, keep_blank_values=True); require(set(q) <= {'as_of'}); day = as_of(q)
+            def summary():
+                exposures = list(S['exposures'].values()); d = S['meta']['day']
+                return {'day': d, 'open_exposures': len(exposures), 'overdue': sum(d > e['fix_by'] for e in exposures), 'exploited_open': sum(S['advisories'][e['advisory_id']]['exploited_day'] is not None for e in exposures), 'risk': sum(weight(e, d) for e in exposures)}
+            return 200, read_at(day, summary)
         if route == 'get_exposures':
             q = parse_qs(url.query, keep_blank_values=True)
-            require(set(q) <= {'deployment_id', 'limit', 'after', 'ecosystem'} and all(len(v) == 1 for v in q.values()))
+            require(set(q) <= {'deployment_id', 'limit', 'after', 'ecosystem', 'as_of'} and all(len(v) == 1 for v in q.values()))
             eco = q.get('ecosystem', [None])[0]
             if eco is not None: ecosystem(eco)
             depid = q.get('deployment_id', [None])[0]
@@ -511,9 +633,12 @@ class Handler(BaseHTTPRequestHandler):
             after = q.get('after', [None])[0]
             if after is not None:
                 pair = after.split('/'); require(len(pair) == 2); ident(pair[0]); ident(pair[1]); after = tuple(pair)
-            es = sorted(S['exposures'].values(), key=lambda e: (e['deployment_id'], e['advisory_id']))
-            es = [e for e in es if (eco is None or eco == e['ecosystem']) and (depid is None or depid == e['deployment_id']) and (role != 'team' or identity == 'team:' + S['deployments'][e['deployment_id']]['team_id']) and (after is None or (e['deployment_id'], e['advisory_id']) > after)]
-            return 200, {'exposures': [presented(e) for e in es[:limit]], 'has_more': len(es) > limit}
+            day = as_of(q)
+            def exposure_list():
+                es = sorted(S['exposures'].values(), key=lambda e: (e['deployment_id'], e['advisory_id']))
+                es = [e for e in es if (eco is None or eco == e['ecosystem']) and (depid is None or depid == e['deployment_id']) and (role != 'team' or identity == 'team:' + S['deployments'][e['deployment_id']]['team_id']) and (after is None or (e['deployment_id'], e['advisory_id']) > after)]
+                return {'exposures': [presented(e) for e in es[:limit]], 'has_more': len(es) > limit}
+            return 200, read_at(day, exposure_list)
         b = self.read_body()
         validate(route, b)
         key = self.headers.get('Idempotency-Key')
@@ -525,7 +650,10 @@ class Handler(BaseHTTPRequestHandler):
             return old['status'], old['response']
         try:
             if b['day'] < S['meta']['day']: fail(409, 'stale_time')
-            status, response = mutate(route, b, path_id, identity)
+            global HISTORY_DAY
+            HISTORY_DAY = b['day']
+            try: status, response = mutate(route, b, path_id, identity)
+            finally: HISTORY_DAY = None
             put('meta', 'day', b['day'])
         except Failure as e:
             status, response = e.status, {'error': {'code': e.code, 'message': e.code}}

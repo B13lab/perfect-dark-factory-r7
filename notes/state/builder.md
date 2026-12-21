@@ -1,9 +1,9 @@
 # Builder state
 
 Task: Stage 3 Exposure implementation on branch `stage-3-impl`.
-Last verified revision: Stage 2 locked at `b8ad97289383f2e3b855213af95afe357f254653`; Stage 3 begins at `7a0aeb8bbfb0610c259b3abc5b31c0289f22062b`.
-Open items: dependency-aware plans, exposure via, historical reads and Stage 2 import upgrade are not implemented. Stage 3 is incomplete and must not be submitted for a passing verdict.
-Next action: implement the dependency graph, simultaneous upgrade constraints, and end-of-day history on the copied Stage 2 source.
+Last verified revision: Stage 3 source in accompanying commit based on `5811ceaa9da506c39136c916d6501bb36553c960`. Prepared dependency planning and crash-restart checks passed. Other prepared checks stop on expectations conflicting with the Stage 1 contract; full volume timing remains unverified.
+Open items: independent verifier verdict, corrected checks and maximum-volume timing. The inherited Stage 1 checksum provenance limitation remains.
+Next action: lead hands this revision and check discrepancies to the verifier.
 
 Model: teams own deployments; deployments have current scan and configuration. Releases and advisories are feed records. An exposure exists for each matching deployment/advisory pair, retaining its opening day while the match persists. Plans select upgrades without changing scans. Caller identities own rotating tokens and idempotency records. Accepted commands advance the logical day; reset/import replace state atomically.
 
