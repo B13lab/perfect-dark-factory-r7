@@ -1,17 +1,13 @@
 # Verifier state
 
-- **Task:** Stage 2 final verdict on integrated revision `6433405727715c3407cd4a9809bc244d1a3c313f` (`stage-2-integrated`)
-- **Branch:** `stage-2-final` (branched from `6433405727715c3407cd4a9809bc244d1a3c313f`; `stage-1/`, `stage-2/`, stages 3–4, and `main` untouched)
-- **Last verified product revision:** `f67485faf1ee36042f649ab6127581a5dd2d245f` (`stage-2-impl`, baseline recheck **PASS**, notes commit `b94f4d92eaf5bfafe75fa6dee6c3842e9ef130c4`)
-- **Final Stage 2 verdict:** **PASS** (notes-only diff relative to `f67485faf1ee36042f649ab6127581a5dd2d245f`: `git diff --stat f67485fa..64334057 -- stage-1 stage-2 stage-3 stage-4` is empty; `git diff --stat stage-1-locked..64334057 -- stage-1` is empty)
-- **Referenced baseline recheck evidence (no full rerun):**
-  - Official checker (`--stage 2 --mode isolated`, run_id `519de96b5a2c44a78cb8f1ea36ae362f`): `state: completed`, Stage 1 `8/8` pass, Stage 2 `12/12` pass, Stage 3 probe `fail` (`0/6`, `overshoot: null`). Report: `C:\df\r7\work\checks\s2-f67485fa\report.json`.
-  - No-network smoke check (`--network none`): `/health` and `/dashboard` HTTP 200 (`NONET_OK 200 200`).
-  - `notes/verify_stage2.py` (from `de242071e060655f3417f0c6519e96b0f111660c`, `--mode all`, 2 runs, seed `20261222`):
-    - Run 1 (`C:\df\r7\work\verify-s2-f67485fa-run1\verify-stage2-all.json`): `14/14` PASS, `loss=162670552`, `requests_timed=12559`, slowest **`144.712 ms`** (`POST /plans`), `over_0.5s=0`, `over_1.0s=0`.
-    - Run 2 (`C:\df\r7\work\verify-s2-f67485fa-run2\verify-stage2-all.json`): `14/14` PASS, `loss=162670552`, `requests_timed=12559`, slowest **`181.204 ms`** (`POST /plans`), `over_0.5s=0`, `over_1.0s=0`.
-  - `notes/verify_stage2_ui.py` (`C:\df\r7\work\ui-s2-f67485fa\verify-stage2-ui.json`): `7/7` PASS, `off_origin_requests: []`, `page_errors: []`, zero horizontal overflow (`1280x720` and `390x844`), keyboard Tab/Enter/Space pass, contrast `14.55:1` / `7.76:1`, 9 screenshots (dimensions verified; pixel-raster viewing unavailable in ACP bridge).
-  - `notes/verify_stage1.py --mode functional`: `14/18` PASS (4 expected diffs due to `"ecosystem": "plain"`).
-- **Non-blocking NOTE retained:** `S1-066` unkeyed SHA-256 export checksum.
-- **Open items:** None blocking Stage 2. Zero `r7-verifier-*` containers remain.
-- **Next action:** Lead fast-forwards `main` to this `stage-2-final` commit and applies the `stage-2-locked` tag gate.
+- **Task:** Stage 3 prep (requirements registry, checks, grader contract, private loss scorer) on `stage-3-prep`
+- **Branch:** `stage-3-prep` (branched from `838ae58a1d4c1a1358724f5755fafb0ff4b80a82` / `main`)
+- **Stage status:** Stage 1 locked (`48126b1b70d0e82dd2e42ced18f4e19bd9d46569`), Stage 2 locked (`b8ad97289383f2e3b855213af95afe357f254653`), Stage 3 prep complete (no `stage-3/` code yet).
+- **Artifacts added:**
+  - `notes/requirements.md`: Stage 3 registry (`S3-001`..`S3-045`) + Stage 3 grader contract verified from `~/darkfactory/starfield/challenges/exposure/test/{world_3.py,stage_3/test_sample.py,conftest.py}`.
+  - `notes/verify_stage3.py`: independent pure-stdlib black-box suite (`functional`, `upgrade`, `concurrency`, `durability`, `volume`, `all`).
+  - Private loss scorer/generator: `C:\df\r7\work\scorer-s3\score_stage3.py` (outside repo, verifier-only; 4 full-size profiles `standard`, `shared`, `staggered`, `dense_deps` with disjoint `validation` and `held_out` seed sets).
+- **Checks run:** `python -m py_compile` on both scripts + unit sanity checks on `compute_tops`, `slot_cost`, `in_range`, `version_key`.
+- **Stage 3 candidate budget:** 0 before baseline PASS; after baseline PASS, up to 2 strategist candidates (1 hour each), evaluated individually on `validation` set and once on `held_out` set after freeze.
+- **Open items:** None for prep.
+- **Next action:** Lead merges `stage-3-prep` into `main`, then hands Stage 3 implementation to the builder to copy `stage-2/` to `stage-3/` and extend it.
