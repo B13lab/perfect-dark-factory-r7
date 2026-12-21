@@ -1,13 +1,23 @@
 # Verifier state
 
-- **Task:** Stage 3 prep (requirements registry, checks, grader contract, private loss scorer) on `stage-3-prep`
-- **Branch:** `stage-3-prep` (branched from `838ae58a1d4c1a1358724f5755fafb0ff4b80a82` / `main`)
-- **Stage status:** Stage 1 locked (`48126b1b70d0e82dd2e42ced18f4e19bd9d46569`), Stage 2 locked (`b8ad97289383f2e3b855213af95afe357f254653`), Stage 3 prep complete (no `stage-3/` code yet).
-- **Artifacts added:**
-  - `notes/requirements.md`: Stage 3 registry (`S3-001`..`S3-045`) + Stage 3 grader contract verified from `~/darkfactory/starfield/challenges/exposure/test/{world_3.py,stage_3/test_sample.py,conftest.py}`.
-  - `notes/verify_stage3.py`: independent pure-stdlib black-box suite (`functional`, `upgrade`, `concurrency`, `durability`, `volume`, `all`).
-  - Private loss scorer/generator: `C:\df\r7\work\scorer-s3\score_stage3.py` (outside repo, verifier-only; 4 full-size profiles `standard`, `shared`, `staggered`, `dense_deps` with disjoint `validation` and `held_out` seed sets).
-- **Checks run:** `python -m py_compile` on both scripts + unit sanity checks on `compute_tops`, `slot_cost`, `in_range`, `version_key`.
-- **Stage 3 candidate budget:** 0 before baseline PASS; after baseline PASS, up to 2 strategist candidates (1 hour each), evaluated individually on `validation` set and once on `held_out` set after freeze.
-- **Open items:** None for prep.
-- **Next action:** Lead merges `stage-3-prep` into `main`, then hands Stage 3 implementation to the builder to copy `stage-2/` to `stage-3/` and extend it.
+- **Task:** Stage 3 baseline verdict on `f6c2d4b668cf9f11e67512bcfb56212ccc5127df` (`stage-3-impl`)
+- **Branch:** `stage-3-verdict` (branched from `f6c2d4b668cf9f11e67512bcfb56212ccc5127df`; `stage-1/`, `stage-2/`, `stage-3/`, `stage-3-impl`, and `main` untouched)
+- **Last verified revision:** `f6c2d4b668cf9f11e67512bcfb56212ccc5127df`
+- **Verdict:** **BLOCKED** (Stage 3 baseline)
+- **Blocking defect:** `S3-043` / `S1-008` — `POST /plans` exceeds both the `500 ms` half-limit and the `1.0 s` hard limit early in the 180-day Stage 3 max-volume simulation and hits the `10 s` client timeout:
+  - Day 20 (`rels=301`, `advs=64`): `POST /plans` max **`733.0 ms`**
+  - Day 40 (`rels=505`, `advs=125`): `POST /plans` max **`3,288.3 ms`**
+  - Day 80 (`rels=915`, `advs=246`): `POST /plans` max **`10,001.9 ms`**
+  - Day 103 (`slots=8`, `rels=1147`, `advs=316`): `POST /plans` **timed out at `10,008.2 ms`** (`C:\df\r7\work\verify-s3-f6c2d4b6-diag\verify-stage3-volume.json`).
+  - Prior Run 1 (`229,140 ms`) and Run 2 (`238,714 ms`) also timed out in `volume_180d_stage3_and_timing`.
+  - Other endpoint max ms through day 103: `GET /summary?as_of` `136.5`, `GET /exposures?as_of` `125.0`, `GET /deployments/{id}?as_of` `70.3`, `POST /advisories` `27.8`, `POST /deployments/{id}/scans` `23.2`, `POST /releases` `20.4`, `GET /summary` `19.1`, `GET /exposures` `17.5`, `POST /freezes` `4.8`, `POST /advisories/{id}/exploited` `4.5`, `POST /yanks` `4.2`.
+- **Passing checks:**
+  - Official checker (`--stage 3 --mode isolated`, run_id `ec9c9d1db15449eaa5fab2a5675cd3d6`): `state: completed`, Stage 1 `8/8`, Stage 2 `12/12`, Stage 3 `6/6`, Stage 4 probe `fail` (`0/6`, `overshoot: null`).
+  - No-network smoke check (`--network none`): `/health` and `/dashboard` HTTP 200 (`NONET_OK 200 200`).
+  - `notes/verify_stage3.py` (after spec-aligned check fixes): `functional` **`6/6 PASS`**, `upgrade_from_stage2_export` **PASS**, `concurrency_50_stage3` **PASS**, `durability_sigkill_stage3` **PASS**.
+  - Dashboard UI regression (`notes/verify_stage2_ui.py`): **`7/7 PASS`** (9 screenshots; pixel-raster viewing unavailable in ACP bridge).
+  - Stage 2 regression (`notes/verify_stage2.py --mode functional`): `9/10 PASS` (1 strict Stage 2 dict equality diff lacking `"requires": []`).
+  - Repo hygiene: `stage-1/` vs `stage-1-locked` empty; `stage-2/` vs `stage-2-locked` empty; no `stage-4/`.
+- **Non-blocking NOTE retained:** `S1-066` unkeyed SHA-256 export checksum.
+- **Open items:** Fix `POST /plans` latency under Stage 3 max volume (currently timing out at `>10 s` by day 80–103) so all requests stay comfortably `<= 500 ms` across all 180 days (and monitor `as_of` read latency through day 180). Private loss scorer (`S3-044`) remains deferred until baseline PASS.
+- **Next action:** Lead routes `S3-043` (`POST /plans` latency/timeout) to the builder for a fix on a new commit, then requests Stage 3 baseline recheck.
