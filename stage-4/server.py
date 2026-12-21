@@ -725,6 +725,30 @@ def make_plan(b):
         pre = max(0, min(nxt - 1, e['opened_day'] + sev_days(_advs[e['advisory_id']]['severity'])) - day + 1)
         span = pre + 5 * (nxt - day - pre)
         candidates.append((-(crit * factor * span), did, aid, e, targets, eqid, (did, e['ecosystem'], e['package'])))
+    # Rank by value per slot rather than by the single exposure's cost. A
+    # deployment/package unit is anchored on its heaviest exposure's oldest
+    # closing version and is worth the cost of every exposure of the unit
+    # that version closes. Units of a shared-slot package (non-plain) that
+    # anchor on the same version share one slot, so they are worth their sum.
+    unit_top = {}
+    for item in candidates:
+        top = unit_top.get(item[6])
+        if top is None or (item[0], item[2]) < (top[0], top[2]): unit_top[item[6]] = item
+    unit_value = {}
+    for item in candidates:
+        ukey = item[6]
+        if unit_top[ukey][4][0] in item[4]: unit_value[ukey] = unit_value.get(ukey, 0) - item[0]
+    group_value = {}
+    for ukey, top in unit_top.items():
+        if ukey[1] != 'plain':
+            gkey = (ukey[1], ukey[2], top[4][0])
+            group_value[gkey] = group_value.get(gkey, 0) + unit_value[ukey]
+    ranked = []
+    for it in candidates:
+        ukey = it[6]
+        value = unit_value[ukey]
+        ranked.append(((-value, it[0]),) + it[1:])
+    candidates = ranked
     candidates.sort()
 
     def try_exposure(e, targets, max_added, relevant):
@@ -834,12 +858,19 @@ def make_plan(b):
     # Repeat the ranked walk after each change until no feasible closure remains.
     attempts = {}; failed_attempts = set(); relevant_cache = {}; dep_fingerprints = {}; failed_stamp = {}
     full_candidates = None
+    # Candidates before `ptr` are used or have a failure stamp that stays valid
+    # until their deployment's selected upgrades or relevant slot groups change,
+    # so a restarted walk resumes at the first candidate that may have changed.
+    ptr = 0; dep_first = None; dep_first_list = None; pkg_index = None
     while True:
-        solution = None
+        solution = None; found_idx = 0
         if slot_count >= b['slots'] and full_candidates is None:
             shared_packages = {(ec, name) for ec, name, _ in slot_groups if ec != 'plain'}
             full_candidates = [c for c in candidates if (c[3]['ecosystem'], c[3]['package']) in shared_packages]
-        for _negw, did, _aid, e, targets, eqid, used_key in candidates if full_candidates is None else full_candidates:
+            ptr = 0
+        walk_list = candidates if full_candidates is None else full_candidates
+        for idx in range(ptr, len(walk_list)):
+            _negw, did, _aid, e, targets, eqid, used_key = walk_list[idx]
             if used_key in used: continue
             dep_selected = selected_keys.get(did, ())
             rel_entry = relevant_cache.get(did)
@@ -918,18 +949,36 @@ def make_plan(b):
                 if attempts[cache_key] is None: failed_attempts.add(failure_key); failed_stamp[eqid] = (dep_selected, relevant_id)
             found = attempts[cache_key]
             if found:
-                solution = (e['deployment_id'], found); break
+                solution = (e['deployment_id'], found); found_idx = idx; break
         if solution is None: break
         did, found = solution
+        new_groups = []
         for (ec, name), v in found.items():
             used[(did, ec, name)] = v
             selected_by_dep.setdefault(did, {})[(ec, name)] = v
             group = (ec, name, v)
             if ec == 'plain' or group not in slot_groups:
                 slot_count += 1
-                if group not in slot_groups: slot_groups.add(group); group_generation += 1; slot_group_log.append(group)
+                if group not in slot_groups: slot_groups.add(group); group_generation += 1; slot_group_log.append(group); new_groups.append((ec, name))
             upgrades.append({'deployment_id': did, 'ecosystem': ec, 'package': name, 'version': v})
         selected_keys[did] = tuple(sorted((ec, name, v) for (ec, name), v in selected_by_dep[did].items()))
+        # Resume the walk at the earliest candidate whose deployment changed:
+        # the deployment that took the upgrades, and every deployment running a
+        # package of a newly opened slot group (its relevant set grew).
+        if dep_first_list is not walk_list:
+            dep_first = {}
+            for i, c in enumerate(walk_list): dep_first.setdefault(c[1], i)
+            dep_first_list = walk_list; pkg_index = None
+        ptr = min(found_idx, dep_first.get(did, found_idx))
+        if new_groups:
+            if pkg_index is None:
+                pkg_index = {}
+                for dd in dep_first:
+                    for key in get_original(dd): pkg_index.setdefault(key, []).append(dd)
+            for key in new_groups:
+                for dd in pkg_index.get(key, ()):
+                    first = dep_first[dd]
+                    if first < ptr: ptr = first
     plan = {'day': day, 'slots': b['slots'], 'upgrades': upgrades}
     put('plans', str(day), plan); return 201, {'plan': plan}
 
