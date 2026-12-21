@@ -287,7 +287,7 @@ Source files inspected: `harness/cli.py`, `harness/plugin.py`, `challenges/expos
 | S3-041 | Stage 3 concurrency: up to 50 in-flight requests mixing releases w/ `requires`, scans, advisories, yanks, freezes, plans, and historical `as_of` reads. | `verify_stage3.py:concurrency_50_stage3` | PASS |
 | S3-042 | Stage 3 durability: `SIGKILL` restart preserves `requires`, `via`, `as_of` snapshots, `last_scan_day`, yanks, freezes, plans, and idempotency keys. | `verify_stage3.py:durability_sigkill_stage3` | PASS |
 | S3-043 | Stage 3 max volume & latency (20 teams, 300 deployments, 100 packages across 4 ecosystems w/ dependency graphs & bundle waves, <=3,000 releases, 600 advisories, <=30 pkgs/deployment, 180 days + periodic `as_of` reads): `<= 0.5 s` half-limit / `<= 1.0 s` hard limit per request (`10 s` reset/import). | `verify_stage3.py:volume_180d_stage3_and_timing` | PASS |
-| S3-044 | Stage 3 planning policy quality (quarter loss): private verifier scorer evaluates full-size `standard`, `shared`, `staggered`, and `dense_deps` cases on separate validation set (up to 2 strategist candidates after baseline PASS, 1 h each) and held-out set run once after freeze. | Private scorer `C:\df\r7\work\scorer-s3\score_stage3.py` (stays with verifier) | BASELINE SCORED (validation set; held-out deferred until freeze) |
+| S3-044 | Stage 3 planning policy quality (quarter loss): private verifier scorer evaluates full-size `standard`, `shared`, `staggered`, and `dense_deps` cases on separate validation set (up to 2 strategist candidates after baseline PASS, 1 h each) and held-out set run once after freeze. | Private scorer `C:\df\r7\work\scorer-s3\score_stage3.py` (stays with verifier) | PASS (Cand 1 selected; single held-out run complete) |
 | S3-045 | Delivery & repo hygiene: `stage-3/` contains source files, `Dockerfile`, `RUN.md`; `stage-1/` and `stage-2/` untouched vs locked tags; no `stage-4/`; official checker `--stage 3 --mode isolated` passes stages 1/2/3 cumulatively; Stage 1/2 regressions accounted for (`ecosystem`, `requires`, `via`). | Official checker + `git diff` + `verify_stage2.py` regression | PASS |
 
 ## Stage 3 Grader Contract (Verified from `~/darkfactory/starfield` in WSL `Ubuntu-24.04`)
@@ -434,3 +434,29 @@ Source files inspected: `harness/cli.py`, `harness/plugin.py`, `challenges/expos
   - `dense_deps`: `loss=2783258542`, `requests_timed=7289`, slowest `302.144 ms` (`POST /plans`), `over_0.5s=0`, `over_1.0s=0`
   - **Aggregate validation total loss:** **`8806272792`** | **Max request across all 4 profiles:** **`302.144 ms`** (`over_0.5s_total=0`, `over_1.0s_total=0`).
 - **Non-blocking NOTE retained:** `S1-066` unkeyed SHA-256 export checksum.
+
+## Verification Result — Stage 3 FINAL Verdict (`4e5bcf77a868a14d28b7da73e94c513b881334d7`)
+
+- **Verdict:** **PASS** (Stage 3 FINAL — code frozen; Candidate 1 integrated, Candidate 2 rejected for `500 ms` gate)
+- **Checked product revision:** `4e5bcf77a868a14d28b7da73e94c513b881334d7` (branch `stage-3-integrated`; contains Candidate 1 strategist tip `9cffa722b786fd470d4011988510beafabf9a5c2`, `stage-3/server.py` byte-identical to `d328f265` / `ceaff9d4`).
+- **Stage diffs & repo hygiene:**
+  - `git diff --stat 9cffa722b786fd470d4011988510beafabf9a5c2 4e5bcf77a868a14d28b7da73e94c513b881334d7 -- stage-1 stage-2 stage-3 stage-4`: **empty**.
+  - `git diff --stat ceaff9d4313320f71b7d07d3474e5b7ee468149e 4e5bcf77a868a14d28b7da73e94c513b881334d7 -- stage-1 stage-2 stage-3 stage-4`: **empty**.
+  - `stage-1/` vs `stage-1-locked`: **empty**.
+  - `stage-2/` vs `stage-2-locked`: **empty**.
+  - Top-level: no `stage-4/`.
+- **Official checker (`--track exposure --repo /mnt/c/df/r7/work/clean-s3-final-4e5bcf77 --stage 3 --mode isolated --out /mnt/c/df/r7/work/checks/s3-final-4e5bcf77`):** `state: "completed"`, `revision: "4e5bcf77a868a14d28b7da73e94c513b881334d7"`, `run_id: "41684cb537f9487f8258f2ea67b3ee49"`, Stage 1 `8/8`, Stage 2 `12/12`, Stage 3 `6/6`, Stage 4 probe `fail` (`0/6`, `overshoot: null`), `claimed_stage: "3"`, `highest_contiguous: 3`.
+- **No-network smoke (`--network none`):** `/health` HTTP `200`, `/dashboard` HTTP `200` (`NONET_OK 200 200`).
+- **Prior Candidate 1 suite on byte-identical `stage-3/` (`ceaff9d4`, `C:\df\r7\work\verify-s3-cand1-ceaff9d4\verify-stage3-all.json`, fresh `--cpus 2 --memory 3g`, `SIGKILL` before volume):** **`10/10 PASS`**, `loss=1472772836` (`-8906301` vs baseline `1481679137`), `requests_timed=8839`, slowest `213.969 ms` (`POST /plans`, day 136), `over_0.5s=0`, `over_1.0s=0`, total volume ms `127483.87`.
+- **Prior Candidate 1 `validation` scorer (paired vs baseline `40c7f434` `TOTAL_LOSS=8806272792`; `C:\df\r7\work\scorer-s3-cand1-ceaff9d4\validation.json`):** `standard=1931900504` (`-3.22%`, `175.521 ms`), `shared=1593688244` (`-2.05%`, `96.202 ms`), `staggered=2354699170` (`-1.88%`, `186.385 ms`), `dense_deps=2771954852` (`-0.41%`, `354.172 ms`). `TOTAL_LOSS=8652242770` (`-154030022 ± 44350457 SE`, `-1.75%`), mean delta `-38507506 ± 11087614 SE` (`|mean|/SE=3.47`, >2 SE), leave-best-out (`standard` dropped) `-29910459 ± 9902118 SE` (`|mean|/SE=3.02`), `over_0.5s_total=0`, `over_1.0s_total=0`.
+- **Rejected Candidate 2 summary (`14e5577d`, not integrated):** `validation` `TOTAL_LOSS=7387362597` (`-16.11%`, `4/4` profiles), but breached the `500 ms` half-limit gate on `dense_deps` (`586.044 ms`, `over_0.5s=2`, `over_1.0s=0`) and left only `23 ms` headroom on volume (`476.958 ms`).
+- **Single `held_out` scorer run (post-freeze, once only, fresh `--cpus 2 --memory 3g`, aggregate only; `C:\df\r7\work\scorer-s3-final-4e5bcf77\held_out.json`):**
+  - `standard`: `loss=1199555300`, `requests_timed=8829`, slowest `132.134 ms` (`POST /plans`), `over_0.5s=0`, `over_1.0s=0`
+  - `shared`: `loss=1551492794`, `requests_timed=9512`, slowest `129.074 ms` (`POST /plans`), `over_0.5s=0`, `over_1.0s=0`
+  - `staggered`: `loss=1553039956`, `requests_timed=8719`, slowest `182.492 ms` (`POST /plans`), `over_0.5s=0`, `over_1.0s=0`
+  - `dense_deps`: `loss=2924204944`, `requests_timed=7185`, slowest `229.833 ms` (`POST /plans`), `over_0.5s=0`, `over_1.0s=0`
+  - **Aggregate `TOTAL_LOSS`:** **`7228292994`** | **Overall max:** **`229.833 ms`** (`over_0.5s_total=0`, `over_1.0s_total=0`).
+- **Dashboard UI regression (`verify_stage2_ui_828fcdf.py` via `df-harness-runner`):** **`7/7 PASS`** (`C:\df\r7\work\ui-s3-final-4e5bcf77\verify-stage2-ui.json`, 9 screenshots, `off_origin_requests: []`, `page_errors: []`; pixel-raster viewing unavailable in ACP bridge).
+- **Stage 2 regression (`verify_stage2_de24207.py --mode functional`):** `9/10 PASS` (`C:\df\r7\work\verify-s2-on-s3-final-4e5bcf77\verify-stage2-functional.json`; sole expected Stage 2 dict-equality diff at line 339 lacking `"requires": []`).
+- **Non-blocking NOTE retained:** `S1-066` unkeyed SHA-256 export checksum.
+- **Cleanup:** Zero `r7-verifier-*` containers or images remain.

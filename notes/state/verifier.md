@@ -1,25 +1,20 @@
 # Verifier state
 
-- **Task:** Stage 3 baseline recheck verdict on `40c7f4343641976620e269ca87717a68110c47f8` (`stage-3-impl`, Reserve further latency optimization commit)
-- **Branch:** `stage-3-verdict-40c7f434` (branched directly from `40c7f4343641976620e269ca87717a68110c47f8`; `stage-1/`, `stage-2/`, `stage-3/`, `stage-3-impl`, prior verdict branches, and `main` untouched)
-- **Last verified revision:** `40c7f4343641976620e269ca87717a68110c47f8`
-- **Verdict:** **PASS** (Stage 3 baseline recheck; `S3-043` / `S1-008` cleared with ~2x headroom below `500 ms` half-limit gate)
+- **Task:** Stage 3 FINAL verdict on `4e5bcf77a868a14d28b7da73e94c513b881334d7` (`stage-3-integrated`, code frozen with Candidate 1 `ceaff9d4` / `9cffa722`)
+- **Branch:** `stage-3-final` (branched directly from `4e5bcf77a868a14d28b7da73e94c513b881334d7`; `stage-1/`, `stage-2/`, `stage-3/`, `stage-4/` untouched)
+- **Verdict:** **PASS** (Stage 3 FINAL — ready for `main` fast-forward and `stage-3-locked` tag)
+- **Stage diffs & hygiene:**
+  - `9cffa722..4e5bcf77` and `ceaff9d4..4e5bcf77` on `stage-1..stage-4`: **empty**.
+  - `stage-1/` vs `stage-1-locked` and `stage-2/` vs `stage-2-locked`: **empty**. No `stage-4/`.
 - **Passing checks:**
-  - Clean detached clone `C:\df\r7\work\clean-s3-40c7f434`; diff vs `4e56dde8a4c9f88e2adffc9013611785f5fdc983`: `stage-3/server.py`, `notes/state/reserve.md`, `notes/usage/reserve.md` only. Code audit of no-deepcopy `put()`, incremental `RELEASES_SNAPSHOT`, `relevant_id` int ids, and `GLOBAL_FAILURES` monotonicity clean.
-  - Repo hygiene: `stage-1/` vs `stage-1-locked` empty; `stage-2/` vs `stage-2-locked` empty; no `stage-4/`.
+  - Official checker (`--stage 3 --mode isolated`, `run_id=41684cb537f9487f8258f2ea67b3ee49`, `C:\df\r7\work\checks\s3-final-4e5bcf77\report.json`): `state: completed`, Stage 1 `8/8`, Stage 2 `12/12`, Stage 3 `6/6`, Stage 4 probe `fail` (`0/6`, `overshoot: null`), `claimed_stage: "3"`, `highest_contiguous: 3`.
   - No-network smoke (`--network none`): `/health` and `/dashboard` HTTP `200` (`NONET_OK 200 200`).
-  - Official checker (`--stage 3 --mode isolated`, run_id `65f1de401f6140a7806c41f576cc0c3d`, report `C:\df\r7\work\checks\s3-40c7f434\report.json`): `state: completed`, Stage 1 `8/8`, Stage 2 `12/12`, Stage 3 `6/6`, Stage 4 probe `fail` (`0/6`, `overshoot: null`), `claimed_stage: "3"`, `highest_contiguous: 3`.
-  - `verify_stage3_corrected.py --mode all` x2 (byte-equivalent to `828fcdf:notes/verify_stage3.py` after BOM/CRLF normalization, fresh `--cpus 2 --memory 3g` containers, idle host ~22-28% CPU, `SIGKILL` before volume, seed `20261223`):
-    - **Run 1 (`C:\df\r7\work\verify-s3-40c7f434-run1\verify-stage3-all.json`):** **`10/10 PASS`**, `over_0.5s=0`, `over_1.0s=0`, slowest **`254.342 ms`** (`POST /plans`, day 131), `loss=1481679137`, `requests_timed=8689`, total volume ms `123798.59`.
-    - **Run 2 (`C:\df\r7\work\verify-s3-40c7f434-run2\verify-stage3-all.json`):** **`10/10 PASS`**, `over_0.5s=0`, `over_1.0s=0`, slowest **`237.09 ms`** (`POST /plans`, day 159), `loss=1481679137`, `requests_timed=8689`, total volume ms `123512.45`.
-  - Dashboard UI regression (`verify_stage2_ui_828fcdf.py`): **`7/7 PASS`** (`C:\df\r7\work\ui-s3-40c7f434\verify-stage2-ui.json`, 9 screenshots, `off_origin_requests: []`, `page_errors: []`; pixel-raster viewing unavailable in ACP bridge).
-  - Stage 2 regression (`verify_stage2_de24207.py --mode functional`): `9/10 PASS` (`C:\df\r7\work\verify-s2-on-s3-40c7f434\verify-stage2-functional.json`; 1 expected Stage 2 dict-equality diff at line 339 lacking `"requires": []`).
-  - **Private loss scorer baseline (`--set validation`, `--cpus 2 --memory 3g`, `C:\df\r7\work\scorer-s3-40c7f434\validation.json`; held-out unrevealed/not run):**
-    - `standard`: `loss=1996199150`, slowest `169.662 ms` (`POST /plans`), `over_0.5s=0`, `over_1.0s=0`
-    - `shared`: `loss=1627028676`, slowest `162.378 ms` (`POST /plans`), `over_0.5s=0`, `over_1.0s=0`
-    - `staggered`: `loss=2399786424`, slowest `137.762 ms` (`POST /plans`), `over_0.5s=0`, `over_1.0s=0`
-    - `dense_deps`: `loss=2783258542`, slowest `302.144 ms` (`POST /plans`), `over_0.5s=0`, `over_1.0s=0`
-    - Aggregate `TOTAL_LOSS=8806272792`, `MAX_MS=302.144 ms` (`over_0.5s_total=0`, `over_1.0s_total=0`).
+  - Prior Candidate 1 full suite on identical `stage-3/` (`ceaff9d4`, `C:\df\r7\work\verify-s3-cand1-ceaff9d4\verify-stage3-all.json`): **`10/10 PASS`** (volume `loss=1472772836`, slowest `213.969 ms` day 136, `over_0.5s=0`, `over_1.0s=0`, `127483.87 ms`).
+  - Prior Candidate 1 `validation` scorer (paired vs baseline `40c7f434` `TOTAL_LOSS=8806272792`): `TOTAL_LOSS=8652242770` (`-154030022 ± 44350457 SE`, `-1.75%`, wins `4/4`, LOO `-29910459 ± 9902118 SE`, max `354.172 ms`, `over_0.5s_total=0`).
+  - Single `held_out` scorer run (post-freeze, once only, aggregate only; `C:\df\r7\work\scorer-s3-final-4e5bcf77\held_out.json`): `standard=1199555300` (`132.134 ms`), `shared=1551492794` (`129.074 ms`), `staggered=1553039956` (`182.492 ms`), `dense_deps=2924204944` (`229.833 ms`), **`TOTAL_LOSS=7228292994`**, **`MAX_MS=229.833 ms`**, **`over_0.5s_total=0`**, **`over_1.0s_total=0`**.
+  - Dashboard UI regression (`verify_stage2_ui_828fcdf.py`): **`7/7 PASS`** (`C:\df\r7\work\ui-s3-final-4e5bcf77\verify-stage2-ui.json`, 9 screenshots, `off_origin_requests: []`, `page_errors: []`).
+  - Stage 2 regression (`verify_stage2_de24207.py --mode functional`): `9/10 PASS` (`C:\df\r7\work\verify-s2-on-s3-final-4e5bcf77\verify-stage2-functional.json`; expected `requires: []` diff at line 339).
+- **Candidate 2 (`14e5577d`):** Rejected for `500 ms` gate (`dense_deps` `586.044 ms`, `over_0.5s=2`; volume `476.958 ms`).
 - **Non-blocking NOTE retained:** `S1-066` unkeyed SHA-256 export checksum.
 - **Cleanup:** Zero `r7-verifier-*` containers or images remain.
-- **Next action:** Lead receives baseline **PASS** verdict and aggregate validation loss numbers, and invites strategist (up to 2 optimization candidates on `validation` set; `held_out` set reserved for single run after freeze).
+- **Next action:** Lead fast-forwards `main` to this `stage-3-final` commit and tags `stage-3-locked`.
