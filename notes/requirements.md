@@ -244,51 +244,51 @@ Source files inspected: `harness/cli.py`, `harness/plugin.py`, `challenges/expos
 
 | ID | Spec requirement (quoted / summarized from `stage-3.md` & cumulative rules) | Check | Status |
 |---|---|---|---|
-| S3-001 | "A release may carry `\"requires\"`: a list of up to 10 requirements, each naming another package of the same ecosystem and a range of its versions." (>10 → `422 validation_failed`). | `verify_stage3.py:release_requires_validation_and_records` | PENDING |
-| S3-002 | Each requirement entry has `"package"` and `"range"` (`{"introduced": ..., "fixed": ...}`); extra fields or wrong types → `422 validation_failed`. | `verify_stage3.py:release_requires_validation_and_records` | PENDING |
-| S3-003 | Each requirement names another package of the release's **same ecosystem** (inherits release's ecosystem; no cross-ecosystem target). | `verify_stage3.py:release_requires_validation_and_records`, `verify_stage3.py:top_level_and_via` | PENDING |
-| S3-004 | "Ranges are as in §3, in the ecosystem's order (\"Versions\")." (Half-open `[introduced, fixed)`, at least one bound non-null, `introduced < fixed`, `<= 64` chars, valid in ecosystem; else `422`). | `verify_stage3.py:release_requires_validation_and_records` | PENDING |
-| S3-005 | "A requirement names a package other than the release's own" (self-requirement → `422 validation_failed`). | `verify_stage3.py:release_requires_validation_and_records` | PENDING |
-| S3-006 | "at most once per release." (Duplicate required package in same release → `422 validation_failed`). | `verify_stage3.py:release_requires_validation_and_records` | PENDING |
-| S3-007 | "The package it names need not have a release yet." (Forward reference accepted). | `verify_stage3.py:release_requires_validation_and_records` | PENDING |
-| S3-008 | "A release without `requires` requires nothing. ... The release record always shows `requires`, `[]` when there is none." | `verify_stage3.py:release_requires_validation_and_records` | PENDING |
-| S3-009 | Release record keeps requirement range bounds as written (original spelling, per Stage 2 "Versions"). | `verify_stage3.py:release_requires_validation_and_records` | PENDING |
-| S3-010 | "A package **requires** another on a deployment when the release of the version the deployment runs lists it." (Matched by ecosystem version equivalence). | `verify_stage3.py:top_level_and_via` | PENDING |
-| S3-011 | "The requirement **holds** when the deployment runs the required package at a version inside the requirement's range." (Missing required package does not hold). | `verify_stage3.py:plan_rule3_compatibility` | PENDING |
-| S3-012 | Check order & idempotency on `POST /releases` with `requires` (malformed `requires` → `422` before conflict/state mutation; retry replays exact response including `requires`). | `verify_stage3.py:release_requires_validation_and_records` | PENDING |
-| S3-013 | "A package a deployment runs is **top-level** when no other package the deployment runs requires it." (Edge exists whenever running release lists target, even if range currently fails to hold). | `verify_stage3.py:top_level_and_via` | PENDING |
-| S3-014 | "Every exposure gains `via`: the top-level packages from which the exposure's package can be reached by following requirements between packages the deployment runs". | `verify_stage3.py:top_level_and_via` | PENDING |
-| S3-015 | "`via` ... including the package itself when it is top-level." | `verify_stage3.py:top_level_and_via` | PENDING |
-| S3-016 | "Each is named by its package name, in package order, without repeats". | `verify_stage3.py:top_level_and_via` | PENDING |
-| S3-017 | "the list is empty when no top-level package reaches it." (e.g., pure requirement cycle). | `verify_stage3.py:top_level_and_via` | PENDING |
-| S3-018 | Requirement edges and `via` stay isolated per ecosystem (`wren/api` requiring `libz` does not link to `crane/libz`). | `verify_stage3.py:top_level_and_via` | PENDING |
-| S3-019 | Required packages not running on the deployment are ignored in `via` graph; alternate-spelling running versions still resolve their release's `requires`. | `verify_stage3.py:top_level_and_via` | PENDING |
-| S3-020 | Rule 3 (3rd sentence): "After a deployment's upgrades in a plan are carried out together, every requirement of an upgraded package holds". | `verify_stage3.py:plan_rule3_compatibility` | PENDING |
-| S3-021 | Rule 3 (3rd sentence): "and so does every requirement on an upgraded package." | `verify_stage3.py:plan_rule3_compatibility` | PENDING |
-| S3-022 | "A deployment's upgrades on one day are carried out at the same time." (Mutually satisfying multi-package upgrade set allowed). | `verify_stage3.py:plan_rule3_compatibility`, `verify_stage3.py:plan_rule4_bundle_closure` | PENDING |
-| S3-023 | Pre-existing broken requirements between two *non-upgraded* packages do not block upgrading an unrelated package on the same deployment. | `verify_stage3.py:plan_rule3_compatibility` | PENDING |
-| S3-024 | Rule 4 (replaced): "A plan's upgrades take fewer than `slots` slots only when no set of upgrades of one deployment, which rule 3 allows to be added to the plan together, would close an open exposure." | `verify_stage3.py:plan_rule4_bundle_closure`, `verify_stage3.py:volume_180d_stage3_and_timing` | PENDING |
-| S3-025 | Spec bundle example: `libz 1.0.0`, `api 1.0.0`, `worker 1.0.0` with `libz 1.1.0`/`2.0.0`, `api 2.0.0`, `worker 2.0.0`: 3 slots closes using `{libz 1.1.0, api 2.0.0, worker 2.0.0}` (never `2.0.0`); 2 slots leaves open. | `verify_stage3.py:plan_rule4_bundle_closure` | PENDING |
-| S3-026 | Shared slots, yanked releases, freezes, and maintenance windows interact correctly with bundle upgrades. | `verify_stage3.py:plan_rule4_bundle_closure` | PENDING |
-| S3-027 | Plans do not mutate running packages; multi-hop chains (`A -> B -> C`) and cycles (`A <-> B`) close within slot budget when compatible releases exist. | `verify_stage3.py:plan_rule4_bundle_closure` | PENDING |
-| S3-028 | "`GET /exposures` and `GET /summary` accept an `as_of` query parameter: a day, an integer from 0 to the highest accepted `day`. Anything else is `422 validation_failed`." | `verify_stage3.py:as_of_history_and_check_order` | PENDING |
-| S3-029 | On `GET /exposures`, `as_of` is "checked after `limit` and `after`." | `verify_stage3.py:as_of_history_and_check_order` | PENDING |
-| S3-030 | "With `as_of`, the response shows the fleet as it stood at the end of that day, after every request whose `day` was at most `as_of`, and nothing later: exposures open at the end of that day, with the `version` and `via` they had then." | `verify_stage3.py:as_of_history_and_check_order` | PENDING |
-| S3-031 | "`exploited` is whether the advisory's `exploited_day` is at most `as_of`, and `overdue` whether `as_of` is greater than `fix_by`." | `verify_stage3.py:as_of_history_and_check_order` | PENDING |
-| S3-032 | "Every other query parameter of `GET /exposures` applies as without `as_of`." (team/deployment/advisory/package/ecosystem/overdue/exploited/limit/after + RBAC). | `verify_stage3.py:as_of_history_and_check_order` | PENDING |
-| S3-033 | `GET /summary?as_of=D` validates `as_of` identically (`0..max_day`, else `422 validation_failed`) and respects RBAC. | `verify_stage3.py:as_of_history_and_check_order` | PENDING |
-| S3-034 | "The summary's `day` is `as_of`, and its counts and `risk` are worked out from those exposures with weights on that day (§11)." | `verify_stage3.py:as_of_history_and_check_order` | PENDING |
-| S3-035 | "`GET /deployments/{deployment_id}` accepts `as_of` too, with the same rule" (RBAC/404 preserved for unknown or other team's deployment). | `verify_stage3.py:as_of_history_and_check_order` | PENDING |
-| S3-036 | `GET /deployments/{deployment_id}?as_of=D` shows criticality and windows as of end of day `D`, latest scan `packages` up to day `D` (empty if none), and `last_scan_day` (`null` when none). | `verify_stage3.py:as_of_history_and_check_order` | PENDING |
-| S3-037 | `as_of` properly isolates later scans, advisories, exploit flags, deployment criticality/window changes, and day-0 pre-scan state. | `verify_stage3.py:as_of_history_and_check_order` | PENDING |
-| S3-038 | "`POST /_test/import` also accepts a document exported by the stage-2 service. Its releases require nothing, every package keeps its ecosystem, and the quarter continues from where the export left it. A response completed before the export is repeated exactly as it was." | `verify_stage3.py:upgrade_from_stage2_export` | PENDING |
-| S3-039 | "After such an import, `as_of` must also be at least the highest `day` the document records; earlier is `422 validation_failed`." | `verify_stage3.py:upgrade_from_stage2_export` | PENDING |
-| S3-040 | Stage 3 export/import round-trip preserves `requires`, `via`, full `as_of` history (`0..max_day`), `last_scan_day`, yanks, freezes, and idempotency keys. | `verify_stage3.py:export_import_stage3` | PENDING |
-| S3-041 | Stage 3 concurrency: up to 50 in-flight requests mixing releases w/ `requires`, scans, advisories, yanks, freezes, plans, and historical `as_of` reads. | `verify_stage3.py:concurrency_50_stage3` | PENDING |
-| S3-042 | Stage 3 durability: `SIGKILL` restart preserves `requires`, `via`, `as_of` snapshots, `last_scan_day`, yanks, freezes, plans, and idempotency keys. | `verify_stage3.py:durability_sigkill_stage3` | PENDING |
-| S3-043 | Stage 3 max volume & latency (20 teams, 300 deployments, 100 packages across 4 ecosystems w/ dependency graphs & bundle waves, <=3,000 releases, 600 advisories, <=30 pkgs/deployment, 180 days + periodic `as_of` reads): `<= 0.5 s` half-limit / `<= 1.0 s` hard limit per request (`10 s` reset/import). | `verify_stage3.py:volume_180d_stage3_and_timing` | PENDING |
+| S3-001 | "A release may carry `\"requires\"`: a list of up to 10 requirements, each naming another package of the same ecosystem and a range of its versions." (>10 → `422 validation_failed`). | `verify_stage3.py:release_requires_validation_and_records` | PASS |
+| S3-002 | Each requirement entry has `"package"` and `"range"` (`{"introduced": ..., "fixed": ...}`); extra fields or wrong types → `422 validation_failed`. | `verify_stage3.py:release_requires_validation_and_records` | PASS |
+| S3-003 | Each requirement names another package of the release's **same ecosystem** (inherits release's ecosystem; no cross-ecosystem target). | `verify_stage3.py:release_requires_validation_and_records`, `verify_stage3.py:top_level_and_via` | PASS |
+| S3-004 | "Ranges are as in §3, in the ecosystem's order (\"Versions\")." (Half-open `[introduced, fixed)`, both bounds null valid per §3, `introduced < fixed`, `<= 64` chars, valid in ecosystem; else `422`). | `verify_stage3.py:release_requires_validation_and_records` | PASS |
+| S3-005 | "A requirement names a package other than the release's own" (self-requirement → `422 validation_failed`). | `verify_stage3.py:release_requires_validation_and_records` | PASS |
+| S3-006 | "at most once per release." (Duplicate required package in same release → `422 validation_failed`). | `verify_stage3.py:release_requires_validation_and_records` | PASS |
+| S3-007 | "The package it names need not have a release yet." (Forward reference accepted). | `verify_stage3.py:release_requires_validation_and_records` | PASS |
+| S3-008 | "A release without `requires` requires nothing. ... The release record always shows `requires`, `[]` when there is none." | `verify_stage3.py:release_requires_validation_and_records` | PASS |
+| S3-009 | Release record keeps requirement range bounds as written (original spelling, per Stage 2 "Versions"). | `verify_stage3.py:release_requires_validation_and_records` | PASS |
+| S3-010 | "A package **requires** another on a deployment when the release of the version the deployment runs lists it." (Matched by ecosystem version equivalence). | `verify_stage3.py:top_level_and_via` | PASS |
+| S3-011 | "The requirement **holds** when the deployment runs the required package at a version inside the requirement's range." (Missing required package does not hold). | `verify_stage3.py:plan_rule3_compatibility` | PASS |
+| S3-012 | Check order & idempotency on `POST /releases` with `requires` (malformed `requires` → `422` before conflict/state mutation; retry replays exact response including `requires`). | `verify_stage3.py:release_requires_validation_and_records` | PASS |
+| S3-013 | "A package a deployment runs is **top-level** when no other package the deployment runs requires it." (Edge exists whenever running release lists target, even if range currently fails to hold). | `verify_stage3.py:top_level_and_via` | PASS |
+| S3-014 | "Every exposure gains `via`: the top-level packages from which the exposure's package can be reached by following requirements between packages the deployment runs". | `verify_stage3.py:top_level_and_via` | PASS |
+| S3-015 | "`via` ... including the package itself when it is top-level." | `verify_stage3.py:top_level_and_via` | PASS |
+| S3-016 | "Each is named by its package name, in package order, without repeats". | `verify_stage3.py:top_level_and_via` | PASS |
+| S3-017 | "the list is empty when no top-level package reaches it." (e.g., pure requirement cycle). | `verify_stage3.py:top_level_and_via` | PASS |
+| S3-018 | Requirement edges and `via` stay isolated per ecosystem (`wren/api` requiring `libz` does not link to `crane/libz`). | `verify_stage3.py:top_level_and_via` | PASS |
+| S3-019 | Required packages not running on the deployment are ignored in `via` graph; alternate-spelling running versions still resolve their release's `requires`. | `verify_stage3.py:top_level_and_via` | PASS |
+| S3-020 | Rule 3 (3rd sentence): "After a deployment's upgrades in a plan are carried out together, every requirement of an upgraded package holds". | `verify_stage3.py:plan_rule3_compatibility` | PASS |
+| S3-021 | Rule 3 (3rd sentence): "and so does every requirement on an upgraded package." | `verify_stage3.py:plan_rule3_compatibility` | PASS |
+| S3-022 | "A deployment's upgrades on one day are carried out at the same time." (Mutually satisfying multi-package upgrade set allowed). | `verify_stage3.py:plan_rule3_compatibility`, `verify_stage3.py:plan_rule4_bundle_closure` | PASS |
+| S3-023 | Pre-existing broken requirements between two *non-upgraded* packages do not block upgrading an unrelated package on the same deployment. | `verify_stage3.py:plan_rule3_compatibility` | PASS |
+| S3-024 | Rule 4 (replaced): "A plan's upgrades take fewer than `slots` slots only when no set of upgrades of one deployment, which rule 3 allows to be added to the plan together, would close an open exposure." | `verify_stage3.py:plan_rule4_bundle_closure`, `verify_stage3.py:volume_180d_stage3_and_timing` | PASS |
+| S3-025 | Spec bundle example: `libz 1.0.0`, `api 1.0.0`, `worker 1.0.0` with `libz 1.1.0`/`2.0.0`, `api 2.0.0`, `worker 2.0.0`: 3 slots closes using `{libz 1.1.0, api 2.0.0, worker 2.0.0}` (never `2.0.0`); 2 slots leaves open. | `verify_stage3.py:plan_rule4_bundle_closure` | PASS |
+| S3-026 | Shared slots, yanked releases, freezes, and maintenance windows interact correctly with bundle upgrades. | `verify_stage3.py:plan_rule4_bundle_closure` | PASS |
+| S3-027 | Plans do not mutate running packages; multi-hop chains (`A -> B -> C`) and cycles (`A <-> B`) close within slot budget when compatible releases exist. | `verify_stage3.py:plan_rule4_bundle_closure` | PASS |
+| S3-028 | "`GET /exposures` and `GET /summary` accept an `as_of` query parameter: a day, an integer from 0 to the highest accepted `day`. Anything else is `422 validation_failed`." | `verify_stage3.py:as_of_history_and_check_order` | PASS |
+| S3-029 | On `GET /exposures`, `as_of` is "checked after `limit` and `after`." | `verify_stage3.py:as_of_history_and_check_order` | PASS |
+| S3-030 | "With `as_of`, the response shows the fleet as it stood at the end of that day, after every request whose `day` was at most `as_of`, and nothing later: exposures open at the end of that day, with the `version` and `via` they had then." | `verify_stage3.py:as_of_history_and_check_order` | PASS |
+| S3-031 | "`exploited` is whether the advisory's `exploited_day` is at most `as_of`, and `overdue` whether `as_of` is greater than `fix_by`." | `verify_stage3.py:as_of_history_and_check_order` | PASS |
+| S3-032 | "Every other query parameter of `GET /exposures` applies as without `as_of`." (deployment_id, ecosystem, limit, fter + RBAC). | `verify_stage3.py:as_of_history_and_check_order` | PASS |
+| S3-033 | `GET /summary?as_of=D` validates `as_of` identically (`0..max_day`, else `422 validation_failed`) and respects RBAC. | `verify_stage3.py:as_of_history_and_check_order` | PASS |
+| S3-034 | "The summary's `day` is `as_of`, and its counts and `risk` are worked out from those exposures with weights on that day (§11)." | `verify_stage3.py:as_of_history_and_check_order` | PASS |
+| S3-035 | "`GET /deployments/{deployment_id}` accepts `as_of` too, with the same rule" (RBAC/404 preserved for unknown or other team's deployment). | `verify_stage3.py:as_of_history_and_check_order` | PASS |
+| S3-036 | `GET /deployments/{deployment_id}?as_of=D` shows criticality and windows as of end of day `D`, latest scan `packages` up to day `D` (empty if none), and `last_scan_day` (`null` when none). | `verify_stage3.py:as_of_history_and_check_order` | PASS |
+| S3-037 | `as_of` properly isolates later scans, advisories, exploit flags, deployment criticality/window changes, and day-0 pre-scan state. | `verify_stage3.py:as_of_history_and_check_order` | PASS |
+| S3-038 | "`POST /_test/import` also accepts a document exported by the stage-2 service. Its releases require nothing, every package keeps its ecosystem, and the quarter continues from where the export left it. A response completed before the export is repeated exactly as it was." | `verify_stage3.py:upgrade_from_stage2_export` | PASS |
+| S3-039 | "After such an import, `as_of` must also be at least the highest `day` the document records; earlier is `422 validation_failed`." | `verify_stage3.py:upgrade_from_stage2_export` | PASS |
+| S3-040 | Stage 3 export/import round-trip preserves `requires`, `via`, full `as_of` history (`0..max_day`), `last_scan_day`, yanks, freezes, and idempotency keys. | `verify_stage3.py:export_import_stage3` | PASS |
+| S3-041 | Stage 3 concurrency: up to 50 in-flight requests mixing releases w/ `requires`, scans, advisories, yanks, freezes, plans, and historical `as_of` reads. | `verify_stage3.py:concurrency_50_stage3` | PASS |
+| S3-042 | Stage 3 durability: `SIGKILL` restart preserves `requires`, `via`, `as_of` snapshots, `last_scan_day`, yanks, freezes, plans, and idempotency keys. | `verify_stage3.py:durability_sigkill_stage3` | PASS |
+| S3-043 | Stage 3 max volume & latency (20 teams, 300 deployments, 100 packages across 4 ecosystems w/ dependency graphs & bundle waves, <=3,000 releases, 600 advisories, <=30 pkgs/deployment, 180 days + periodic `as_of` reads): `<= 0.5 s` half-limit / `<= 1.0 s` hard limit per request (`10 s` reset/import). | `verify_stage3.py:volume_180d_stage3_and_timing` | BLOCKED |
 | S3-044 | Stage 3 planning policy quality (quarter loss): private verifier scorer evaluates full-size `standard`, `shared`, `staggered`, and `dense_deps` cases on separate validation set (up to 2 strategist candidates after baseline PASS, 1 h each) and held-out set run once after freeze. | Private scorer `C:\df\r7\work\scorer-s3\score_stage3.py` (stays with verifier) | PENDING |
-| S3-045 | Delivery & repo hygiene: `stage-3/` contains source files, `Dockerfile`, `RUN.md`; `stage-1/` and `stage-2/` untouched vs locked tags; no `stage-4/`; official checker `--stage 3 --mode isolated` passes stages 1/2/3 cumulatively; Stage 1/2 regressions accounted for (`ecosystem`, `requires`, `via`). | Official checker + `git diff` + `verify_stage2.py` regression | PENDING |
+| S3-045 | Delivery & repo hygiene: `stage-3/` contains source files, `Dockerfile`, `RUN.md`; `stage-1/` and `stage-2/` untouched vs locked tags; no `stage-4/`; official checker `--stage 3 --mode isolated` passes stages 1/2/3 cumulatively; Stage 1/2 regressions accounted for (`ecosystem`, `requires`, `via`). | Official checker + `git diff` + `verify_stage2.py` regression | PASS |
 
 ## Stage 3 Grader Contract (Verified from `~/darkfactory/starfield` in WSL `Ubuntu-24.04`)
 
@@ -304,3 +304,51 @@ Source files inspected: `harness/cli.py`, `harness/plugin.py`, `challenges/expos
   - `world_3.PROFILES = ("standard", "shared", "staggered")` with bundle waves (`WAVE_DAYS = range(3, 70, 16)`) adding 3 `wren` packages (`library`, `api`, `worker`) and 1 advisory per wave, plus a follow-up `worker 3.1.0` release 18–25 days later.
   - `world_3.past(world, day)` checks `GET /exposures?as_of=day`, `GET /summary?as_of=day`, and `GET /deployments/{id}?as_of=day` against end-of-day snapshots.
 - **Stage 3 candidate budget (`notes/decisions.md`):** Zero candidates before baseline PASS. After baseline PASS, strategist gets at most 2 candidates (up to 1 hour each), measured individually by verifier on generated full-size cases using a separate validation set; held-out set runs once after code freeze. Scorer/generator remains private under `C:\df\r7\work\scorer-s3\`.
+
+## Verification Result — Stage 3 Baseline Verdict (`f6c2d4b668cf9f11e67512bcfb56212ccc5127df`)
+
+- **Verdict:** **BLOCKED** (Stage 3 baseline)
+- **Blocking defect (`S3-043` / `S1-008`):** Stage 1 spec §2 (continuing to apply in Stage 3) requires per-request latency `<= 1.0 s` (`<= 0.5 s` verifier half-limit gate) on max volume (20 teams, 300 deployments, 100 packages, 3,000 releases, 600 advisories, 30 pkgs/deployment, 180 days). On `f6c2d4b668cf9f11e67512bcfb56212ccc5127df`, `POST /plans` blows past both the `500 ms` half-limit and the `1.0 s` hard limit early in the 180-day Stage 3 volume simulation and hits the `10 s` client timeout:
+  - Day 20 (`rels=301`, `advs=64`): `POST /plans` max **`733.0 ms`** (> `500 ms` half-limit)
+  - Day 40 (`rels=505`, `advs=125`): `POST /plans` max **`3,288.3 ms`** (> `3x` hard limit)
+  - Day 80 (`rels=915`, `advs=246`): `POST /plans` max **`10,001.9 ms`**
+  - Day 103 (`slots=8`, `rels=1147`, `advs=316`): `POST /plans` **timed out at `10,008.2 ms`** (`C:\df\r7\work\verify-s3-f6c2d4b6-diag\verify-stage3-volume.json`).
+  - Prior full `--mode all` runs also timed out in `volume_180d_stage3_and_timing` on both Run 1 (`229,140.14 ms`) and Run 2 (`238,714.06 ms`): `C:\df\r7\work\verify-s3-f6c2d4b6-run1\verify-stage3-all.json`, `C:\df\r7\work\verify-s3-f6c2d4b6-run2\verify-stage3-all.json`.
+  - Other endpoint max ms through day 103 (all well under `500 ms` so far, though `as_of` reads climbed steadily): `GET /summary?as_of` `136.5`, `GET /exposures?as_of` `125.0`, `GET /deployments/{id}?as_of` `70.3`, `POST /advisories` `27.8`, `POST /deployments/{id}/scans` `23.2`, `POST /releases` `20.4`, `GET /summary` `19.1`, `GET /exposures` `17.5`, `POST /freezes` `4.8`, `POST /advisories/{id}/exploited` `4.5`, `POST /yanks` `4.2`.
+  - Private loss scorer (`C:\df\r7\work\scorer-s3\score_stage3.py`) **not run** yet (waits for baseline `PASS` per candidate-budget policy).
+- **Check script fixes committed on `stage-3-verdict` (`notes/verify_stage3.py` only; `stage-1/`, `stage-2/`, `stage-3/` untouched):**
+  1. `assert_error`: expect Stage 1 error object `{"error": {"code": ..., "message": ...}}`.
+  2. `exposure_weight` and `check_as_of_history_and_check_order`: Stage 1 §11 weight `criticality * severity * (10 if exploited else 1) * (5 if overdue else 1)`.
+  3. `check_top_level_and_via`: lowercase package names `cyca` / `cycb` per §3.
+  4. `check_concurrency_50_stage3`: accept exact `[(201, None), (409, "already_planned"), (409, "already_planned")]` for 3 distinct same-day plan keys.
+  5. `check_volume_180d_stage3_and_timing`: `(day % 7) in windows` + per-day progress & timeout diagnostics.
+  6. `check_release_requires_validation_and_records`: `both bounds null` tested as valid `201` per §3.
+  7. `check_as_of_history_and_check_order` & `get_all_exposures`: removed non-spec `overdue`/`exploited` query params and fixed pagination to use `has_more`.
+- **Official checker (`--stage 3 --mode isolated`):** `state: "completed"`, `revision: "f6c2d4b668cf9f11e67512bcfb56212ccc5127df"`, `run_id: "ec9c9d1db15449eaa5fab2a5675cd3d6"`, `stages: {"1": "pass", "2": "pass", "3": "pass"}` (Stage 1: `8/8`, Stage 2: `12/12`, Stage 3: `6/6`), Stage 4 probe `fail` (`0/6`, `overshoot: null`), `claimed_stage: "3"`, `highest_contiguous: 3`. Raw report: `C:\df\r7\work\checks\s3-f6c2d4b6\report.json`.
+- **No-network startup smoke check (`docker run --network none`):** `/health` and `/dashboard` returned HTTP 200 (`NONET_OK 200 200`).
+- **Independent Stage 3 checks (all passing functional/upgrade/concurrency/durability):**
+  - `functional` (`C:\df\r7\work\verify-s3-f6c2d4b6-diag\verify-stage3-functional.json`): **`6/6 PASS`** (`release_requires_validation_and_records`, `top_level_and_via`, `plan_rule3_compatibility`, `plan_rule4_bundle_closure`, `as_of_history_and_check_order`, `export_import_stage3`).
+  - `upgrade_from_stage2_export`: **PASS** in both Run 1 (`69.5 ms`) and Run 2 (`61.85 ms`).
+  - `concurrency_50_stage3`: **PASS** in both Run 1 (`141.13 ms`) and Run 2 (`135.57 ms`).
+  - `durability_sigkill_stage3`: **PASS** in both Run 1 (`1012.93 ms`) and Run 2 (`1010.39 ms`).
+- **Dashboard UI regression (`notes/verify_stage2_ui.py`):** **`7/7 PASS`** (`C:\df\r7\work\ui-s3-f6c2d4b6\verify-stage2-ui.json`, 9 screenshots; pixel-raster viewing unavailable in ACP bridge).
+- **Stage 2 regression (`notes/verify_stage2.py --mode functional`):** `9/10 PASS` (`C:\df\r7\work\verify-s2-on-s3-f6c2d4b6\verify-stage2-functional.json`); 1 failure is `ecosystems_isolation_and_ordering` asserting strict Stage 2 release dict equality without `"requires": []`.
+- **Repo hygiene:** `stage-1/` diff vs `stage-1-locked` empty; `stage-2/` diff vs `stage-2-locked` empty; no `stage-4/`.
+- **Non-blocking NOTE retained:** `S1-066` unkeyed SHA-256 export checksum.
+
+## Verification Result ? Stage 3 Baseline Recheck Verdict (`1fef1a69f9ac0d32415a400a283b91294e90fef3`)
+
+- **Verdict:** **BLOCKED** (Stage 3 baseline recheck)
+- **Blocking defect (`S3-043` / `S1-008`):** Although `POST /plans` improved dramatically from a `>10 s` timeout at day 103 (`f6c2d4b6`) to finishing all 180 days with `0` requests over `1.0 s` and identical baseline loss `1481679137`, it still breaches the `500 ms` verifier half-limit gate in Run 1 and sits right on the boundary in Run 2 (`notes/verify_stage3.py` from `828fcdf11a61495ede44fc559da12efcf6bb785f`, `--mode all`, fresh container `--cpus 2 --memory 3g`, seed `20261223`):
+  - **Run 1 (`C:\df\r7\work\verify-s3-1fef1a69-run1\verify-stage3-all.json`):** `9/10 PASS`, **`volume_180d_stage3_and_timing` FAIL** ? slowest **`619.914 ms`** (`POST /plans`, day 161), **`over_0.5s=1`**, `over_1.0s=0`, `loss=1481679137`, `requests_timed=8689`.
+  - **Run 2 (`C:\df\r7\work\verify-s3-1fef1a69-run2\verify-stage3-all.json`):** `10/10 PASS` ? slowest **`482.617 ms`** (`POST /plans`, day 177; `482.0 ms` by day 140), `over_0.5s=0`, `over_1.0s=0`, `loss=1481679137`, `requests_timed=8689`.
+  - Other endpoint max ms (Run 1 / Run 2): `GET /deployments/{id}?as_of` `80.28` / `169.98`, `GET /summary?as_of` `103.82` / `100.67`, `GET /exposures?as_of` `80.51` / `69.55`, `POST /deployments/{id}/scans` `59.31` / `59.66`, `POST /advisories` `51.92` / `46.57`, `GET /summary` `45.06` / `29.50`, `POST /releases` `36.83` / `42.47`, `GET /exposures` `34.98` / `35.70`, `POST /freezes` `9.24` / `9.38`, `POST /yanks` `9.17` / `7.46`, `POST /advisories/{id}/exploited` `8.51` / `7.74`.
+  - Private loss scorer (`C:\df\r7\work\scorer-s3\score_stage3.py`, `S3-044`) **NOT RUN** (waits for baseline `PASS`).
+- **Official checker (`--stage 3 --mode isolated`):** `state: "completed"`, `revision: "1fef1a69f9ac0d32415a400a283b91294e90fef3"`, `run_id: "16d30982d0c849a3b5c1ac13a72dba5e"`, `stages: {"1": "pass", "2": "pass", "3": "pass"}` (Stage 1: `8/8`, Stage 2: `12/12`, Stage 3: `6/6`), Stage 4 probe `fail` (`0/6`, `overshoot: null`), `claimed_stage: "3"`, `highest_contiguous: 3`. Raw report: `C:\df\r7\work\checks\s3-1fef1a69\report.json`.
+- **No-network startup smoke check (`docker run --network none`):** `/health` and `/dashboard` HTTP 200 (`NONET_OK 200 200`).
+- **Other independent checks on `1fef1a69f9ac0d32415a400a283b91294e90fef3`:**
+  - `functional` (`6/6`), `upgrade_from_stage2_export` (`1/1`), `concurrency_50_stage3` (`1/1`), `durability_sigkill_stage3` (`1/1`): **PASS** in both Run 1 and Run 2.
+  - **Dashboard UI regression (`notes/verify_stage2_ui.py`):** **`7/7 PASS`** (`C:\df\r7\work\ui-s3-1fef1a69\verify-stage2-ui.json`, 9 screenshots, `off_origin_requests: []`, `page_errors: []`; pixel-raster viewing unavailable in ACP bridge).
+  - **Stage 2 regression (`notes/verify_stage2.py --mode functional`):** `9/10 PASS` (`C:\df\r7\work\verify-s2-on-s3-1fef1a69\verify-stage2-functional.json`; 1 expected Stage 2 release dict-equality diff in `ecosystems_isolation_and_ordering` lacking `"requires": []`).
+- **Repo hygiene:** `stage-1/` diff vs `stage-1-locked` empty; `stage-2/` diff vs `stage-2-locked` empty; no `stage-4/`.
+- **Non-blocking NOTE retained:** `S1-066` unkeyed SHA-256 export checksum.
