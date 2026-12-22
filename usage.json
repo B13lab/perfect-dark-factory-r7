@@ -1,0 +1,24 @@
+{
+  "workspace": "C:\\df\\r7\\perfect-dark-factory",
+  "sessions": 2,
+  "models": {
+    "gpt-6.1-terra": {
+      "input": 466533,
+      "cache_write": 0,
+      "cache_read": 146811124,
+      "output": 113841,
+      "first": "2026-12-21T15:46:00.527Z",
+      "last": "2026-12-21T21:37:41.515Z",
+      "sessions": 1
+    },
+    "claude-sonnet-5-5": {
+      "input": 150,
+      "cache_write": 290638,
+      "cache_read": 7732868,
+      "output": 63180,
+      "first": "2026-12-21T20:47:10.202Z",
+      "last": "2026-12-21T23:27:21.496Z",
+      "sessions": 1
+    }
+  }
+}

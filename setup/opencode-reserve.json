@@ -1,0 +1,26 @@
+{
+  "model": "opencode-go/muse-ember-1.1",
+  "compaction": {
+    "auto": true,
+    "buffer": "60%"
+  },
+  "permission": {
+    "skill": {
+      "*": "deny"
+    }
+  },
+  "provider": {
+    "opencode-go": {
+      "options": {
+        "apiKey": "{env:OPENCODE_API_KEY}"
+      },
+      "models": {
+        "muse-ember-1.1": {
+          "options": {
+            "reasoningEffort": "high"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "compaction": {
+    "auto": true,
+    "buffer": "60%"
+  },
+  "permission": {
+    "skill": {
+      "*": "deny"
+    }
+  },
+  "provider": {
+    "opencode-go": {
+      "options": {
+        "apiKey": "{env:OPENCODE_API_KEY}"
+      },
+      "models": {
+        "deepseek-v4.1-flash": {
+          "options": {
+            "reasoningEffort": "high"
+          }
+        }
+      }
+    }
+  }
+}

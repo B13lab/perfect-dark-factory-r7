@@ -1,0 +1,278 @@
+# FACTORY.md
+
+Team Perfect · track `exposure` · submitted run: Band room `Dark Factory R7`
+
+## Run at a glance
+
+| | |
+|---|---|
+| Stages completed | 4 of 4, each locked with a `stage-N-locked` tag |
+| Final revision built by the seats | `stage-4-locked` = `8fb35860e45c158fbe4eb5b2bacc465d548ceca6` |
+| Official harness on that revision | stages 1-4 pass on a clean clone (8/8, 12/12, 6/6, 6/6). These are the shipped checks, a portion of the judging tests |
+| Human input | one dispatch, 21.12 17:37:20 Kyiv (`66a29288`). No person wrote anything else in the room |
+| Automatic input | 29 "Check in." messages from a Band Routine. The Lead received none of them before its final report, see Disclosures |
+| Seats | 5, on four harnesses and four model providers' subscriptions |
+| Dispatch to the Lead's final report | **8 h 12 min** (17:37:20 to 01:49:26) |
+| First to last seat message in the room | 14 h 31 min. The difference is the Lead answering the routine after the work was finished, see Disclosures |
+
+After `stage-4-locked` the seats committed nothing. The commits on top are the team's packaging: `README.md`,
+`FACTORY.md`, `room.json`, `usage.json`, `docs/`, `setup/`, and a rename of the five mandate files so that each carries its
+seat's full name (`lead.md` became `r7-lead.md`; the text is unchanged). Nothing under `stage-N/` was touched.
+
+## Seats
+
+| Seat | Harness | Model | Subscription | Effort | Owns |
+|---|---|---|---|---|---|
+| Lead | OpenCode 2.6.6 | deepseek-v4.1-flash | OpenCode Go | high | stages, work items, routing, merges into `main`, lock tags. Writes no product code and no tests |
+| Builder | Codex CLI 0.179.0 | gpt-6.1-terra | OpenAI | high | product code |
+| Verifier | Antigravity 1.6.1 | gemini-helium | Google | high | requirement registry, checks, measurements, every verdict |
+| Strategist | Claude Code 2.1.354 | claude-sonnet-5-5 | Anthropic | high | a better plan than the baseline, on a revision that already passed |
+| Reserve | OpenCode 2.6.6 | muse-ember-1.1 | OpenCode Go | high | the unfinished item of a seat that is silent or out of quota |
+
+Full standing instructions are in `mandates/`. Each seat ran from its own config home with empty memory, skills disabled and
+global instruction files disabled. The launchers and configs are in `setup/`.
+
+Why five seats on different subscriptions: one exhausted quota or one provider outage must not stop the run. In this run a
+quota did run out, and the run went on.
+
+## The moment that tested the design: a seat ran out of quota
+
+| Kyiv time | Event | Message |
+|---|---|---|
+| 21:10:54 | Verifier: fourth BLOCKED on stage 3 | `16183c6f` |
+| 21:16:06 | Builder: "You've hit your usage limit", mid-turn, with uncommitted changes | `113cdc3f` |
+| 21:19:55 | Lead tells Builder to stand down | `6763125f` |
+| 21:19:57 | Lead transfers the item to Reserve: full job text, branch, uncommitted changes | `d7f9fcab` |
+| 21:54:31 | Reserve reports `4e56dde` | `39406359` |
+| 22:07:54 | Verifier: BLOCKED, 525.1 / 631.7 ms | `ada8bad0` |
+| 22:29:50 | Reserve reports `40c7f43` | `e4985876` |
+| 22:46:03 | Verifier: baseline PASS, 254.3 / 237.1 ms | `1301b9ab` |
+
+At 23:44:06 the Lead gave Reserve the whole of stage 4 without trying the Builder first: "You are assigned this item
+directly because the builder is out of quota." Reserve committed a full implementation about ten minutes later.
+
+In R5 the Reserve seat came up read-only and answered NOT RUN. In R7 it finished the item.
+
+## How a stage runs
+
+```mermaid
+flowchart TD
+    D[Single human dispatch] --> L[Lead reads the whole stage spec]
+    L --> V[Verifier: numbered requirement registry and checks, before any code]
+    V -->|prep done| B[Builder implements]
+    B --> C[Verifier: clean copy, network off, official checker, own checks]
+    C -->|BLOCKED, quoting the spec line| B
+    C -->|baseline PASS, stages 1-2| F[Final verdict]
+    C -->|baseline PASS, stages 3-4| S[Strategist: at most two candidates]
+    S --> M[Verifier measures each candidate on the same cases]
+    M --> I[Lead integrates the kept candidate]
+    I --> F
+    F -->|PASS, held-out run once| G[Lead fast-forwards main, tags stage-N-locked]
+    G --> N[Next spec is opened only now]
+    L -.->|seat silent or out of quota| R[Reserve takes the item over]
+```
+
+- **The author never accepts its own work.** The Verifier writes the checks and gives every verdict. It does not edit the product.
+- **A BLOCKED quotes the requirement it breaks.** An edge case the text does not state is a note, never a block.
+- **Latency headroom is a gate.** Anything over half the stated limit is BLOCKED, measured over a full generated period.
+- **A candidate has to earn its place.** It must beat the baseline by more than two standard errors and still win with its
+  best case left out. The Strategist never sees the generator or the scorer, only the Verifier's numbers.
+- **Files and git over memory.** Every wake-up starts with `notes/state/<seat>.md` and `git log`.
+
+## Timeline (Kyiv time, UTC+2)
+
+| Event | Time | Stage took |
+|---|---|---|
+| Dispatch | 17:37:20 | |
+| Stage 1 locked | 18:04:57 | 28 min |
+| Stage 2 locked | 18:45:52 | 41 min |
+| Stage 3 baseline PASS | 22:46:03 | |
+| Stage 3 locked | 23:37:34 | 4 h 52 min |
+| Stage 4 baseline PASS | 00:28:47 | |
+| Stage 4 FINAL PASS | 01:46:03 | |
+| Stage 4 locked | 01:49:10 | 2 h 12 min |
+| Lead's final report (`ca756b18`) | 01:49:26 | |
+
+The Lead worked through all of it in one continuous turn, from 17:37:21 to 01:49:26.
+
+## Who did the work
+
+| Seat | Commits | Room messages | Tool calls |
+|---|---:|---:|---:|
+| Lead | 11 | 44 | 372 |
+| Builder | 9 | 10 | 427 |
+| Verifier | 21 | 33 | 904 |
+| Strategist | 12 | 8 | 69 |
+| Reserve | 4 | 9 | 310 |
+
+Counted up to the Lead's final report. Most seats commit under one Git identity, so commits are attributed by the seat's
+branch and the commit subject. The first commit (`1c1b022`) holds the mandates and was made by the team before the dispatch.
+
+## Reviews that changed the code
+
+| Stage | Verdict on | Slowest `POST /plans`, run 1 / run 2 | Outcome |
+|---|---|---|---|
+| 2 | `f661707` | 529.5 / 569.0 ms | BLOCKED, fixed by Builder `f67485f` (144.7 / 181.2 ms) |
+| 3 | `f6c2d4b` | client timeout over 10 s | BLOCKED |
+| 3 | `1fef1a6` | 619.9 / 482.6 ms | BLOCKED |
+| 3 | `cc011f2` | 664.8 / 602.8 ms | BLOCKED |
+| 3 | `68c8c8c` | 601.4 / 449.8 ms | BLOCKED |
+| 3 | `4e56dde` | 525.1 / 631.7 ms | BLOCKED |
+| 3 | `40c7f43` | 254.3 / 237.1 ms | baseline PASS |
+
+Stage 4, one more block, and not about speed. Reserve committed the whole stage at 23:53:47 (`6189d30`), about ten minutes
+after the handoff. The official checker passed all four stages on it (8/8, 12/12, 6/6, 6/6). The Verifier still blocked it at
+00:19:49 (`033267e`): after importing a stage 3 export, an exposure closed and reopened on the import's last day kept its old
+`opened_day` (5 instead of 20). The shipped checks do not cover that case. Reserve fixed it in `df37dff`
+(00:22:56) and the Verifier passed the baseline at 00:28:47 (`b8bf720`).
+
+The gate is ours: half of the 1 s limit in the spec. Only the first stage 3 revision broke the 1 s limit itself.
+
+One full loop in `room.json`: Verifier BLOCKED `1ce32021` (00:20:08), Lead hands over the fix `8e9e383b` (00:20:29), Reserve
+reports it `2c4f3145` (00:23:11), Lead asks for a recheck `b80bcc20` (00:27:01), Verifier PASS `bf702883` (00:29:01).
+
+## Strategist record
+
+Stage 3, baseline validation loss 8,806,272,792 over four profiles.
+
+| Candidate | Idea | Result |
+|---|---|---|
+| `d328f26` | rank by the cost of deferring to the next plannable day | loss -1.75% (-154,030,022, SE 44,350,457, better on 4 of 4), slowest plan 354.2 ms. Kept by the Lead, stage 3 FINAL PASS `dd4999a` |
+| `d24c52c` | rank by value per slot | loss -16.11% (-1,418,910,195, SE 405,284,626, better on 4 of 4), slowest plan 586.0 ms, 2 calls over our 500 ms gate, none over the 1 s limit. Rejected: fails the gate, and the two-candidate budget was spent |
+
+Stage 4, baseline validation loss 9,392,131,379 over five profiles (`df37dff`). Measured by the Verifier in `e44631d`.
+
+| Candidate | Idea | Result |
+|---|---|---|
+| `5a25062` | rank a unit by every exposure its upgrade closes | loss -21.87% (-2,054,177,853, SE 836,883,340, better on 5 of 5), slowest plan 267.7 ms. Kept by the Lead at 01:29:04 (`491e560`) |
+| `ab4d620` | the same plus sums for groups that share a slot | loss -26.45% (SE 810,598,073, better on 5 of 5), one plan at 502.2 ms on `dense_deps`, over our 500 ms gate. Rejected by the Lead |
+
+Between the two the difference is not significant (0.78 standard errors; the second wins on 2 of 5 profiles).
+
+Stage 4 FINAL verdict (`8fb3586`, single held-out run after the freeze, five profiles): loss 7,762,180,901, slowest response
+319.8 ms, none over 500 ms. The official checker passes 8/8, 12/12, 6/6 and 6/6. We reran the shipped checks on a fresh clone
+of `stage-4-locked` after the run: all four stages pass.
+
+## Context windows, compaction and picking the work back up
+
+| Seat | Window we set | How it compacts |
+|---|---|---|
+| Builder (Codex) | 400k configured, 380k effective in Codex telemetry | automatic |
+| Strategist (Claude Code) | 400k (`CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000`) | automatic |
+| Lead, Reserve (OpenCode) | the model's own window (1M for the Lead), compaction buffer 60%: for the Lead compaction starts at about 400k | automatic |
+| Verifier (Antigravity) | 1,048,576, the model's own window; we did not cap it | automatic, observed at about 500k |
+
+**A compaction under pressure.** At 21:12:28, in the middle of the stage 3 latency fix, the Builder's context was
+compacted from 359,833 to 95,213 tokens. It kept working on the same item: its functional, upgrade, concurrency,
+durability and volume checks finished about three minutes later (slowest plan 429 ms in its own run). At 21:16:06 it
+ran out of quota. Reserve then continued from the branch and the uncommitted files, with none of the Builder's context.
+
+Why this works: the state of the work is never only in a context window. Each seat keeps `notes/state/<seat>.md`, every
+wake-up starts with that file and `git log`, and the Lead pastes the full requirement text into every handoff.
+
+The Lead ended the run at 355,790 tokens, under its 400k compaction point.
+
+**The Verifier compacted four times**, each time at roughly 500k tokens. Antigravity's transcript records each
+one as a CHECKPOINT ("Resuming from a compaction"); token counts are the nearest readings in the room log.
+
+| Kyiv time | Tokens before | Tokens after | What came next |
+|---|---:|---:|---|
+| 18:04:55 | 484,014 | 33,081 | confirmed the stage 1 lock, then stage 2 prep |
+| 18:32:37 | 583,084 | 39,144 | stage 2 BLOCKED verdict posted at 18:33:39 |
+| 19:23:39 | 545,080 | 26,840 | first stage 3 BLOCKED verdict, 19:23:35 |
+| 23:39:59 | 528,140 | 27,618 | stage 4 prep committed at 23:43:29 (`84b49d9`) |
+
+Other drops to about 30k in its readings are fresh sessions at the start of a new work item, not compactions.
+
+## Failures and disclosures
+
+- **Automatic check-ins.** A Band Routine posted "Check in." to the Lead every 30 minutes, 29 times, from 21.12 18:08 to 22.12
+  08:08. Band signs routine messages with the account owner's name, so in `room.json` they look like messages from a person.
+  They carry no instruction. They also had no effect on the work: the Lead was inside one continuous turn, so Band delivered
+  the first 16 only after its final report. Its first answer to a check-in is at 01:50:16. The routine was meant as a
+  heartbeat in case the Lead stopped. Definition: `setup/check-in-routine.json`. Times (Kyiv): 18:08, 18:38, 19:08, 19:38, 20:08, 20:38, 21:08, 21:38, 22:08, 22:38, 23:08, 23:38, 00:08, 00:38, 01:08, 01:38, 02:08, 02:38, 03:08, 03:38, 04:08, 04:38, 05:08, 05:38, 06:08, 06:38, 07:08, 07:38, 08:08.
+- **The room stayed noisy after the work was done.** When the Lead's long turn ended, Band delivered the messages queued
+  during the run. The Lead dismissed the old reports, answered the 16 old check-ins one by one (01:50 to 01:55), then the 13
+  that arrived every half hour until 08:08. The team paused the routine at 08:15. No commit was made in that time.
+- **Watchdog outside Band.** `setup/watchdog.py` could start the same routine early if the Lead was idle for more than 10
+  minutes. It never fired: `setup/watchdog.log` has two lines, the start and the exit on `stage-4-locked`.
+- **Host load.** An unrelated camera program of the team owner used 5 to 8 of 16 cores during the stage 3 measurements. The
+  Verifier recorded the load in its fifth stage 3 verdict. The owner closed the program at about 22:10. Nothing was posted in
+  the room. Part of the later latency drop comes from the freed host, not from the code.
+- **Builder quota.** Codex gave 00:24 as the reset time. By then Reserve owned stage 4, and the Builder did no more work.
+- **Five blocks on one requirement.** The Lead's mandate says to record a blocker and move on after three. The Lead kept the
+  item open instead, and the sixth check passed.
+- **Verifier adapter.** The Antigravity seat runs through a small pass-through, `setup/agy_shim.py`. It answers the start
+  handshake in time, because the server needs about 20 s to start, and fixes the working directory. It does not touch prompts
+  or answers.
+- **Before the dispatch.** Each seat was woken once in a separate test room to confirm it had its mandate. Those sessions were
+  wiped. At 17:45 the team detached a leftover test-room session of the Strategist from outside the room. The Strategist's
+  first work item came at 22:47.
+- **Band outage.** Around 18:13 to 18:20 the Band service returned HTTP 500 and 502.
+- **Not our first run.** We rehearsed the factory in earlier runs and submitted one of them (R5) before the deadline was
+  extended. R7 started from a fresh room, an empty repository and empty memory, and replaces it.
+
+## How the factory evolved
+
+| Run | Result | What we changed after it |
+|---|---|---|
+| R3 | stages 1-2 in 3 h 23 min | rehearsal, earlier mandates |
+| R4 | 4 of 4 stages, 6 h 59 min | rehearsal; lock-tag gate and half-limit latency gate already in place |
+| R5 | 4 of 4 stages, 32 h 17 min | Strategist only on stages 3 and 4, where planning is hard enough to pay for it; five seats spread over four harnesses |
+| R6 | stopped | the mandates had not been attached to the seats, so the Lead ended its turn and nothing woke it. Before R7 we woke every seat in a test room and checked that its mandate was in the session |
+| **R7 (submitted)** | **4 of 4 stages, 8 h 12 min** | |
+
+| | R5 | R7 |
+|---|---|---|
+| Harnesses | OpenCode ×4, Codex | OpenCode ×2, Codex, Antigravity, Claude Code |
+| Strategist candidates kept | none | one on stage 3, one on stage 4 |
+| Reserve | came up read-only, answered NOT RUN | finished the stage 3 fix and wrote stage 4 |
+
+## Cost and usage
+
+Four monthly subscriptions, $70 a month at list price. No pay-per-token API and no other paid service.
+
+| Plan | List price | Seats |
+|---|---:|---|
+| OpenCode Go | $10 | Lead, Reserve |
+| ChatGPT, through Codex | $20 | Builder |
+| Claude, through Claude Code | $20 | Strategist |
+| Google, through Antigravity | $20 | Verifier. We pay about $8 a month, on a discounted yearly plan |
+
+The plans are not billed per run, so there is no dollar figure for R7 alone. The plans are also used for our other work.
+
+Token counts come from each seat's own session store. Input excludes cache reads. `usage.json` holds the Codex and Claude Code
+seats, as `harness usage` counts them.
+
+| Seat | Input | Output | Reasoning | Cache read |
+|---|---:|---:|---:|---:|
+| Lead | 2,671,600 | 151,405 | 52,317 | 102,617,276 |
+| Builder | 466,533 | 113,841 | 22,536 (part of output) | 146,811,124 |
+| Strategist | 150, plus 290,638 cache writes | 63,180 | not reported | 7,732,868 |
+| Reserve | 550,314 | 70,944 | 100,683 | 26,350,952 |
+| Verifier | not reported by Antigravity | | | |
+
+## Reproduce, and reuse for another problem
+
+1. Versions: Band 0.6.3, OpenCode 2.6.6, Codex CLI 0.179.0, Antigravity 1.6.1, Claude Code 2.1.354, Docker 29.7.2, WSL 2 with
+   Ubuntu 24.04, Python 3.12.3 for the event harness, Git 2.43.
+2. Create five Band seats with the harness and model from the table, each with its own config home and empty memory. Load the
+   seat's file from `mandates/` as its only standing instructions. `setup/` has our launchers and configs; change the paths and
+   supply your own keys.
+3. Context: OpenCode `"compaction": {"auto": true, "buffer": "60%"}`, Codex `model_context_window = 400000`, Claude Code
+   `CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000`.
+4. Before the dispatch, wake every seat in a test room and check that its mandate is in the session (missing mandates stopped
+   R6) and that it can write and commit (a read-only seat cost us 1 h 20 min in R5). Then wipe those sessions.
+5. Create a fresh room and an empty result repository. Post one message to the Lead with the repository, the spec files, the
+   order of work and the checker command. Ours is `66a29288` in `room.json`. Give no instructions after it.
+6. Done means: a `stage-N-locked` tag for every stage, each on a revision with a FINAL PASS, and the Lead's report in the room.
+7. Check it: `python -m harness run --track <track> --repo <clean clone> --all --mode isolated --out <dir>`.
+
+The mandates describe roles, not this problem. For another problem, change only the dispatch message.
+
+## What we would change next
+
+- Stop the check-in routine as soon as the last stage is locked.
+- Give the Lead a way to read its inbox during a long turn, so queued messages do not arrive after the work is over.
+- Say in the Lead's mandate how it learns that a seat's quota is back.
+- Measure on an idle host from the first check. Our stage 3 gate was partly measuring somebody else's program.
