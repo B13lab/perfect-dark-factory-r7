@@ -199,6 +199,10 @@ The Lead ended the run at 355,790 tokens, under its 400k compaction point.
 **The Verifier compacted four times**, each time at about Antigravity's own limit of 256,000 tokens. The counts below are the
 input of the last model call before and the first call after, from Antigravity's conversation database.
 
+In `room.json` the Verifier's "context" readings are about twice as high, 484k to 583k just before these compactions. They
+appear to count cached tokens twice. Antigravity's own counter in the same database stood at 255,974, 255,473, 255,691 and
+243,112 at the four calls below, next to a stored value of 256,000.
+
 | Kyiv time | Tokens before | Tokens after | Around it |
 |---|---:|---:|---|
 | 18:04:52 | 240,293 | 31,859 | then confirmed the stage 1 lock and prepared stage 2 |
