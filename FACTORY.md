@@ -10,7 +10,7 @@ Team Perfect · track `exposure` · submitted run: Band room `Dark Factory R7`
 | Final revision built by the seats | `stage-4-locked` = `8fb35860e45c158fbe4eb5b2bacc465d548ceca6` |
 | Official harness on that revision | stages 1-4 pass on a clean clone (8/8, 12/12, 6/6, 6/6). These are the shipped checks, a portion of the judging tests |
 | Human input | one dispatch, 21.12 17:37:20 Kyiv (`66a29288`). No person wrote anything else in the room |
-| Automatic input | 29 "Check in." messages from a Band Routine. The Lead received none of them before its final report, see Disclosures |
+| Automatic input | 29 "Check in." messages from a Band Routine. The Lead processed none of them before its final report, see Disclosures |
 | Seats | 5, on four harnesses and four model providers' subscriptions |
 | Dispatch to the Lead's final report | **8 h 12 min** (17:37:20 to 01:49:26) |
 | First to last seat message in the room | 14 h 31 min. The difference is the Lead answering the routine after the work was finished, see Disclosures |
@@ -25,7 +25,7 @@ seat's full name (`lead.md` became `r7-lead.md`; the text is unchanged). Nothing
 |---|---|---|---|---|---|
 | Lead | OpenCode 2.6.6 | deepseek-v4.1-flash | OpenCode Go | high | stages, work items, routing, merges into `main`, lock tags. Writes no product code and no tests |
 | Builder | Codex CLI 0.179.0 | gpt-6.1-terra | OpenAI | high | product code |
-| Verifier | Antigravity 1.6.1 | gemini-helium | Google | high | requirement registry, checks, measurements, every verdict |
+| Verifier | Antigravity 1.6.1 | gemini-helium (72 of 737 calls ran on gemini-4-neon, see Disclosures) | Google | high | requirement registry, checks, measurements, every verdict |
 | Strategist | Claude Code 2.1.354 | claude-sonnet-5-5 | Anthropic | high | a better plan than the baseline, on a revision that already passed |
 | Reserve | OpenCode 2.6.6 | muse-ember-1.1 | OpenCode Go | high | the unfinished item of a seat that is silent or out of quota |
 
@@ -67,7 +67,7 @@ flowchart TD
     S --> M[Verifier measures each candidate on the same cases]
     M --> I[Lead integrates the kept candidate]
     I --> F
-    F -->|PASS, held-out run once| G[Lead fast-forwards main, tags stage-N-locked]
+    F -->|PASS, stages 3-4 after one held-out run| G[Lead fast-forwards main, tags stage-N-locked]
     G --> N[Next spec is opened only now]
     L -.->|seat silent or out of quota| R[Reserve takes the item over]
 ```
@@ -105,8 +105,18 @@ The Lead worked through all of it in one continuous turn, from 17:37:21 to 01:49
 | Strategist | 12 | 8 | 69 |
 | Reserve | 4 | 9 | 310 |
 
-Counted up to the Lead's final report. Most seats commit under one Git identity, so commits are attributed by the seat's
-branch and the commit subject. The first commit (`1c1b022`) holds the mandates and was made by the team before the dispatch.
+Counted up to the end of the Lead's first turn, which includes the final report and its repeat five seconds later. The Lead commits
+under its own Git name. The other four seats share one, `Dark Factory`, so their commits are attributed by branch, subject and the
+seat's report in the room. The first commit (`1c1b022`) uses the shared name too, but the team made it before the dispatch. It
+holds the mandates, `README.md` and `.gitignore`.
+
+Every commit that changed a stage folder, with the room message in which its author first reported it:
+
+| Seat | Commit (message) |
+|---|---|
+| Builder | `d0c9d6e` (`34b636e5`), `f661707` (`f08881bc`), `f67485f` (`5d841d2b`), `5811cea` (`00585fdb`), `f6c2d4b` (`e1e96ef2`), `42f9578` (`20910e07`), `1fef1a6` (`cbbc52a2`), `cc011f2` (`65058caf`), `68c8c8c` (`8e7e446f`) |
+| Reserve | `4e56dde` (`39406359`), `40c7f43` (`e4985876`), `6189d30` (`74d69f26`), `df37dff` (`2c4f3145`) |
+| Strategist | `d328f26` and `d24c52c` (`a69ce132`), `5a25062` and `ab4d620` (`5f253a9a`) |
 
 ## Reviews that changed the code
 
@@ -126,7 +136,7 @@ after the handoff. The official checker passed all four stages on it (8/8, 12/12
 `opened_day` (5 instead of 20). The shipped checks do not cover that case. Reserve fixed it in `df37dff`
 (00:22:56) and the Verifier passed the baseline at 00:28:47 (`b8bf720`).
 
-The gate is ours: half of the 1 s limit in the spec. Only the first stage 3 revision broke the 1 s limit itself.
+The gate is ours: half of the 1 s limit in the spec (reset and import have 10 s). Only the first stage 3 revision broke the 1 s limit itself.
 
 One full loop in `room.json`: Verifier BLOCKED `1ce32021` (00:20:08), Lead hands over the fix `8e9e383b` (00:20:29), Reserve
 reports it `2c4f3145` (00:23:11), Lead asks for a recheck `b80bcc20` (00:27:01), Verifier PASS `bf702883` (00:29:01).
@@ -214,8 +224,10 @@ appear to count cached tokens twice. Antigravity's own counter in the same datab
 
 - **Automatic check-ins.** A Band Routine posted "Check in." to the Lead every 30 minutes, 29 times, from 21.12 18:08 to 22.12
   08:08. Band signs routine messages with the account owner's name, so in `room.json` they look like messages from a person.
-  They carry no instruction. They also had no effect on the work: the Lead was inside one continuous turn, so Band delivered
-  the first 16 only after its final report. Its first answer to a check-in is at 01:50:16. The routine was meant as a
+  They carry no instruction. Sixteen were posted before the final report. `room.json` marks the first (`694f6dcc`) as delivered to
+  the Lead at 18:08:09, during the run, and the other 15 as delivered after the report. All 16 are marked processed only after
+  it, because the Lead was inside one continuous turn. The Verifier saw some of them in its room listings. No seat answered or
+  acted on one before the final report. The Lead's first answer to a check-in is at 01:50:16. The routine was meant as a
   heartbeat in case the Lead stopped. Definition: `setup/check-in-routine.json`. Times (Kyiv): 18:08, 18:38, 19:08, 19:38, 20:08, 20:38, 21:08, 21:38, 22:08, 22:38, 23:08, 23:38, 00:08, 00:38, 01:08, 01:38, 02:08, 02:38, 03:08, 03:38, 04:08, 04:38, 05:08, 05:38, 06:08, 06:38, 07:08, 07:38, 08:08.
 - **The room stayed noisy after the work was done.** When the Lead's long turn ended, Band delivered the messages queued
   during the run. The Lead dismissed the old reports, answered the 16 old check-ins one by one (01:50 to 01:55), then the 13
@@ -237,11 +249,33 @@ appear to count cached tokens twice. Antigravity's own counter in the same datab
   records after the run. One verdict was written in such a turn: BLOCKED on `1fef1a6`, at 20:18. No PASS was. Nobody
   changed the adapter during the run. The fix is to wait for the answer to the model choice before sending the prompt.
 - **Before the dispatch.** Each seat was woken once in a separate test room to confirm it had its mandate. Those sessions were
-  wiped. At 17:45 the team detached a leftover test-room session of the Strategist from outside the room. The Strategist's
-  first work item came at 22:47.
+  wiped.
+- **During the run, outside the room.** At 17:45, eight minutes after the dispatch, the team detached a leftover test-room session
+  of the Strategist. The Strategist's first work item came at 22:47.
+- **The Verifier read some source code.** Its mandate says not to read the implementation to decide. It did look at parts of
+  `stage-3/server.py` and `stage-4/server.py` while checking (for example `cdad3d29`, `221e677d`). It changed no product code.
 - **Band outage.** Around 18:13 to 18:20 the Band service returned HTTP 500 and 502.
 - **Not our first run.** We rehearsed the factory in earlier runs and submitted one of them (R5) before the deadline was
   extended. R7 started from a fresh room, an empty repository and empty memory, and replaces it.
+
+## Defects found after the run
+
+Reviews of the finished repository found these. The shipped checks pass with them, and our Verifier missed them. The code is
+submitted as the seats left it.
+
+- **Slow plans on stages 1 and 2 at an extreme size.** We loaded N deployments on one package, N releases and N advisories that all
+  match, so N × N open exposures, in Docker with 2 CPUs and 3 GB. The limit is 1 s.
+
+  | N | Stage 1 | Stage 2 | Stages 3 and 4 |
+  |---:|---:|---:|---:|
+  | 60 | 0.5 s | 0.07 s | 0.03 s or less |
+  | 100 | 2.5 s | 0.3 s | 0.03 s or less |
+  | 200 | 19.7 s | 2.3 s | 0.04 s or less |
+
+- **Stage 4 loses history from a stage 3 export.** After the import, `as_of` for a day before the last imported one is refused
+  with 422. Stage 3 answers the same question correctly.
+- **An error closes the connection without notice, on all four stages.** After a refused request the server closes the connection
+  but sends no `Connection: close`. A client that reuses the connection can lose its next request.
 
 ## How the factory evolved
 
@@ -291,6 +325,9 @@ database, 737 calls. The database does not name its fields, so the script says h
 2. Create five Band seats with the harness and model from the table, each with its own config home and empty memory. Load the
    seat's file from `mandates/` as its only standing instructions. `setup/` has our launchers and configs; change the paths and
    supply your own keys.
+   The Verifier's adapter needs one file that is not here: `agy_init_result.json`, next to `agy_shim.py`. It is the `result` object
+   of the Antigravity ACP server's own answer to `initialize`; record it once from your own installation. The adapter ran on
+   Python 3.14, and its paths are ours.
 3. Context: OpenCode `"compaction": {"auto": true, "buffer": "60%"}`, Codex `model_context_window = 400000`, Claude Code
    `CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000`.
 4. Before the dispatch, wake every seat in a test room and check that its mandate is in the session (missing mandates stopped
@@ -304,6 +341,7 @@ The mandates describe roles, not this problem. For another problem, change only 
 
 ## What we would change next
 
+- Fix the three defects above, and add an extreme-size case and a reused connection to the Verifier's checks.
 - Put the Strategist back on stages 1 and 2, with one candidate each. Leaving it out cost us the score of both.
 - Stop the check-in routine as soon as the last stage is locked.
 - Give the Lead a way to read its inbox during a long turn, so queued messages do not arrive after the work is over.
