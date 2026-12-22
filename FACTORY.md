@@ -153,6 +153,27 @@ Stage 4 FINAL verdict (`8fb3586`, single held-out run after the freeze, five pro
 319.8 ms, none over 500 ms. The official checker passes 8/8, 12/12, 6/6 and 6/6. We reran the shipped checks on a fresh clone
 of `stage-4-locked` after the run: all four stages pass.
 
+## Exposure score, our own estimate
+
+After the run the team played 20 fresh quarters with the official simulator against the four stage folders: 3 each on
+stages 1 and 2, 6 on stage 3, 8 on stage 4. The starting policy is our own build from the specs, played on the same quarters.
+Scores use the event's `held.quarter_score`: 0 is the starting policy, 100 is no loss at all. The judges play other quarters
+and scale each stage to a full mark we do not know.
+
+| Stage (weight) | R7, submitted | R5, our earlier run | R7 loss against the starting policy | Slowest R7 request |
+|---|---:|---:|---:|---:|
+| 1 (1 of 10) | 0.0 | 33.6 | 0.0% | 140 ms |
+| 2 (2 of 10) | 0.0 | 46.7 | 0.0% | 152 ms |
+| 3 (3 of 10) | 48.4 | 18.0 | -47.7%, better on 6 of 6 | 314 ms |
+| 4 (4 of 10) | 39.8 | 14.8 | -40.9%, better on 8 of 8 | 323 ms |
+| **Weighted** | **30.4** | **24.0** | | |
+
+No quarter broke a rule, in either run.
+
+**What this shows against us.** On stages 1 and 2 our plans match the starting policy exactly, so those stages earn nothing
+here. We had taken the Strategist off them to save time, and nobody else was asked to beat the policy. R5 did beat it there.
+The time went into stages 3 and 4, which weigh 70%.
+
 ## Context windows, compaction and picking the work back up
 
 | Seat | Window we set | How it compacts |
@@ -217,8 +238,8 @@ Other drops to about 30k in its readings are fresh sessions at the start of a ne
 | Run | Result | What we changed after it |
 |---|---|---|
 | R3 | stages 1-2 in 3 h 23 min | rehearsal, earlier mandates |
-| R4 | 4 of 4 stages, 6 h 59 min | rehearsal; lock-tag gate and half-limit latency gate already in place |
-| R5 | 4 of 4 stages, 32 h 17 min | Strategist only on stages 3 and 4, where planning is hard enough to pay for it; five seats spread over four harnesses |
+| R4 | 4 of 4 stages, about 7 h | rehearsal; lock-tag gate and half-limit latency gate already in place |
+| R5 | 4 of 4 stages, 32 h 17 min | Strategist only on stages 3 and 4, to save time (this cost us the score of stages 1 and 2); five seats spread over four harnesses |
 | R6 | stopped | the mandates had not been attached to the seats, so the Lead ended its turn and nothing woke it. Before R7 we woke every seat in a test room and checked that its mandate was in the session |
 | **R7 (submitted)** | **4 of 4 stages, 8 h 12 min** | |
 
@@ -272,6 +293,7 @@ The mandates describe roles, not this problem. For another problem, change only 
 
 ## What we would change next
 
+- Put the Strategist back on stages 1 and 2, with one candidate each. Leaving it out cost us the score of both.
 - Stop the check-in routine as soon as the last stage is locked.
 - Give the Lead a way to read its inbox during a long turn, so queued messages do not arrive after the work is over.
 - Say in the Lead's mandate how it learns that a seat's quota is back.

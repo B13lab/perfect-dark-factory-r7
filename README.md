@@ -4,7 +4,8 @@ Team **Perfect** · track **exposure** · Starfield Labs × Band Dark Factory Ha
 
 One work order went into a Band room at 17:37. Five coding agents on four harnesses planned, built, checked and locked all four
 stages of the Exposure service, and the final report came **8 hours 12 minutes** later. When the Builder ran out of quota in the
-middle of a fix, the Lead handed its work to the Reserve seat, which finished stage 3 and wrote stage 4. No person stepped in.
+middle of a fix, the Lead handed its work to the Reserve seat, which finished stage 3 and wrote stage 4. No human intervention was
+needed to recover the Builder's work.
 
 **The app.** The Exposure service tracks which of up to 300 deployments run a package version named in a security advisory, and
 plans upgrades inside each deployment's maintenance windows and a daily slot limit, so the quarter's risk-weighted exposure
