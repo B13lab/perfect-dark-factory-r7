@@ -242,7 +242,7 @@ input of the last model call before and the first call after, from Antigravity's
 |---|---|---|
 | R3 | stages 1-2 in 3 h 23 min | rehearsal, earlier mandates |
 | R4 | 4 of 4 stages, about 7 h | rehearsal; lock-tag gate and half-limit latency gate already in place |
-| R5 | 4 of 4 stages, 32 h 17 min | Strategist only on stages 3 and 4, to save time (this cost us the score of stages 1 and 2); five seats spread over four harnesses |
+| R5 | 4 of 4 stages, 32 h 17 min | in R5 the Strategist worked on every stage. For R7 we kept it to stages 3 and 4, to save time (this cost us the score of stages 1 and 2); five seats spread over four harnesses |
 | R6 | stopped | the mandates had not been attached to the seats, so the Lead ended its turn and nothing woke it. Before R7 we woke every seat in a test room and checked that its mandate was in the session |
 | **R7 (submitted)** | **4 of 4 stages, 8 h 12 min** | |
 
