@@ -75,8 +75,8 @@ finished, which is why the room runs to 08:08 although the last stage was locked
 
 ## Known limits of the code
 
-We found these after the run, so the submitted code still has them: slow plans on stages 1 and 2 at an extreme size, history lost
-when stage 4 imports a stage 3 export, and a connection closed without notice after an error. Details and measurements are in
+We found these after the run, so the submitted code still has them: slow plans on stages 1 and 2 under stress, history lost when
+stage 4 imports a stage 3 export, a connection closed without notice after an error, and two gaps in import checks. Details and measurements are in
 [`FACTORY.md`](FACTORY.md#defects-found-after-the-run).
 
 ## Context and recovery

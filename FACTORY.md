@@ -136,7 +136,9 @@ after the handoff. The official checker passed all four stages on it (8/8, 12/12
 `opened_day` (5 instead of 20). The shipped checks do not cover that case. Reserve fixed it in `df37dff`
 (00:22:56) and the Verifier passed the baseline at 00:28:47 (`b8bf720`).
 
-The gate is ours: half of the 1 s limit in the spec (reset and import have 10 s). Only the first stage 3 revision broke the 1 s limit itself.
+The gate is ours: half of the 1 s limit in the spec (reset and import have 10 s). Among the checks in this
+table, only the first stage 3 revision broke the 1 s limit itself. Stress tests after the run found more cases, see
+[Defects found after the run](#defects-found-after-the-run).
 
 One full loop in `room.json`: Verifier BLOCKED `1ce32021` (00:20:08), Lead hands over the fix `8e9e383b` (00:20:29), Reserve
 reports it `2c4f3145` (00:23:11), Lead asks for a recheck `b80bcc20` (00:27:01), Verifier PASS `bf702883` (00:29:01).
@@ -234,10 +236,14 @@ appear to count cached tokens twice. Antigravity's own counter in the same datab
   that arrived every half hour until 08:08. The team paused the routine at 08:15. No commit was made in that time.
 - **Watchdog outside Band.** `setup/watchdog.py` could start the same routine early if the Lead was idle for more than 10
   minutes. It never fired: `setup/watchdog.log` has two lines, the start and the exit on `stage-4-locked`.
-- **Host load.** An unrelated camera program of the team owner used 5 to 8 of 16 cores during the stage 3 measurements. The
-  Verifier recorded the load in its fifth stage 3 verdict. The owner closed the program at about 22:10. Nothing was posted in
-  the room. Part of the later latency drop comes from the freed host, not from the code.
+- **Host load.** A camera program of the team owner, written in Python and unrelated to the run, used 5 to 8 of 16 cores during
+  the stage 3 measurements. The Verifier recorded it in its fifth stage 3 verdict (`ada8bad0`, 22:07:54) as an external Windows
+  `python` process at about 8.2 cores. The verdict went to the Lead and named a retest once the load clears as one option. The
+  owner closed the program at about 22:10 and posted nothing in the room. The next check (`1301b9ab`, PASS at 22:46:03, on a new
+  revision) ran on the freed host, so part of the latency drop comes from that, not from the code.
 - **Builder quota.** Codex gave 00:24 as the reset time. By then Reserve owned stage 4, and the Builder did no more work.
+  `usage.json` shows its last entry at 23:37:41: a room message woke the seat, and the turn failed on the same quota within a
+  second, with no new tokens.
 - **Five blocks on one requirement.** The Lead's mandate says to record a blocker and move on after three. The Lead kept the
   item open instead, and the sixth check passed.
 - **Verifier adapter.** The Antigravity seat runs through a small pass-through, `setup/agy_shim.py`. It answers the start
@@ -263,7 +269,7 @@ appear to count cached tokens twice. Antigravity's own counter in the same datab
 Reviews of the finished repository found these. The shipped checks pass with them, and our Verifier missed them. The code is
 submitted as the seats left it.
 
-- **Slow plans on stages 1 and 2 at an extreme size.** We loaded N deployments on one package, N releases and N advisories that all
+- **Slow plans on stages 1 and 2 under stress.** The sizes are inside the spec's data limits, the overlap is extreme. We loaded N deployments on one package, N releases and N advisories that all
   match, so N × N open exposures, in Docker with 2 CPUs and 3 GB. The limit is 1 s.
 
   | N | Stage 1 | Stage 2 | Stages 3 and 4 |
@@ -274,8 +280,13 @@ submitted as the seats left it.
 
 - **Stage 4 loses history from a stage 3 export.** After the import, `as_of` for a day before the last imported one is refused
   with 422. Stage 3 answers the same question correctly.
-- **An error closes the connection without notice, on all four stages.** After a refused request the server closes the connection
-  but sends no `Connection: close`. A client that reuses the connection can lose its next request.
+- **An error closes the connection without notice, on all four stages.** After a 401, 403, 404, 422 or a reused
+  idempotency key the server closes the connection
+  but sends no `Connection: close`. A client that reuses the connection can lose its next request. Reproduced on every stage.
+- **Import trusts a recomputed checksum, on all four stages.** An export with its day changed to -3 and its checksum recomputed is
+  accepted with 204. The spec asks for 422. With the old checksum it is refused correctly.
+- **Import fails on a malformed `format`, on stages 3 and 4.** If `format` is a JSON array, the service raises a `TypeError` and
+  drops the connection instead of answering 422. It keeps running.
 
 ## How the factory evolved
 
@@ -341,7 +352,7 @@ The mandates describe roles, not this problem. For another problem, change only 
 
 ## What we would change next
 
-- Fix the three defects above, and add an extreme-size case and a reused connection to the Verifier's checks.
+- Fix the defects above, and add a stress case, a reused connection and altered imports to the Verifier's checks.
 - Put the Strategist back on stages 1 and 2, with one candidate each. Leaving it out cost us the score of both.
 - Stop the check-in routine as soon as the last stage is locked.
 - Give the Lead a way to read its inbox during a long turn, so queued messages do not arrive after the work is over.
