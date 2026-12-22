@@ -176,12 +176,15 @@ The time went into stages 3 and 4, which weigh 70%.
 
 ## Context windows, compaction and picking the work back up
 
-| Seat | Window we set | How it compacts |
-|---|---|---|
-| Builder (Codex) | 400k configured, 380k effective in Codex telemetry | automatic |
-| Strategist (Claude Code) | 400k (`CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000`) | automatic |
-| Lead, Reserve (OpenCode) | the model's own window (1M for the Lead), compaction buffer 60%: for the Lead compaction starts at about 400k | automatic |
-| Verifier (Antigravity) | 256,000, Antigravity's own limit; we did not set it | automatic |
+The models allow far more than we use: every seat's model has a 1M-token window, except the Builder's, which Codex caps at 872k.
+We chose to work in about 400k. The Verifier's 256k is Antigravity's limit, not the model's.
+
+| Seat | Model window | Working window | How it compacts |
+|---|---:|---|---|
+| Builder (Codex) | 872k | 400k configured, 380k effective in Codex telemetry | automatic |
+| Strategist (Claude Code) | 1M | 400k (`CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000`) | automatic |
+| Lead, Reserve (OpenCode) | 1M | compaction buffer 60%, so compaction starts at about 400k | automatic |
+| Verifier (Antigravity) | 1M | 256,000, Antigravity's own limit; we did not set it | automatic |
 
 **A compaction under pressure.** At 21:12:28, in the middle of the stage 3 latency fix, the Builder's context was
 compacted from 359,833 to 95,213 tokens. It kept working on the same item: its functional, upgrade, concurrency,
