@@ -181,7 +181,7 @@ The time went into stages 3 and 4, which weigh 70%.
 | Builder (Codex) | 400k configured, 380k effective in Codex telemetry | automatic |
 | Strategist (Claude Code) | 400k (`CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000`) | automatic |
 | Lead, Reserve (OpenCode) | the model's own window (1M for the Lead), compaction buffer 60%: for the Lead compaction starts at about 400k | automatic |
-| Verifier (Antigravity) | 1,048,576, the model's own window; we did not cap it | automatic, observed at about 500k |
+| Verifier (Antigravity) | 256,000, Antigravity's own limit; we did not set it | automatic |
 
 **A compaction under pressure.** At 21:12:28, in the middle of the stage 3 latency fix, the Builder's context was
 compacted from 359,833 to 95,213 tokens. It kept working on the same item: its functional, upgrade, concurrency,
@@ -193,17 +193,15 @@ wake-up starts with that file and `git log`, and the Lead pastes the full requir
 
 The Lead ended the run at 355,790 tokens, under its 400k compaction point.
 
-**The Verifier compacted four times**, each time at roughly 500k tokens. Antigravity's transcript records each
-one as a CHECKPOINT ("Resuming from a compaction"); token counts are the nearest readings in the room log.
+**The Verifier compacted four times**, each time at about Antigravity's own limit of 256,000 tokens. The counts below are the
+input of the last model call before and the first call after, from Antigravity's conversation database.
 
-| Kyiv time | Tokens before | Tokens after | What came next |
+| Kyiv time | Tokens before | Tokens after | Around it |
 |---|---:|---:|---|
-| 18:04:55 | 484,014 | 33,081 | confirmed the stage 1 lock, then stage 2 prep |
-| 18:32:37 | 583,084 | 39,144 | stage 2 BLOCKED verdict posted at 18:33:39 |
-| 19:23:39 | 545,080 | 26,840 | first stage 3 BLOCKED verdict, 19:23:35 |
-| 23:39:59 | 528,140 | 27,618 | stage 4 prep committed at 23:43:29 (`84b49d9`) |
-
-Other drops to about 30k in its readings are fresh sessions at the start of a new work item, not compactions.
+| 18:04:52 | 240,293 | 31,859 | then confirmed the stage 1 lock and prepared stage 2 |
+| 18:32:25 | 287,462 | 38,690 | stage 2 BLOCKED verdict posted at 18:33:39 |
+| 19:23:33 | 270,827 | 26,136 | right after committing the first stage 3 BLOCKED verdict |
+| 23:39:04 | 252,860 | 26,968 | then finished the stage 4 prep, committed at 23:43:29 (`84b49d9`) |
 
 ## Failures and disclosures
 
@@ -226,6 +224,11 @@ Other drops to about 30k in its readings are fresh sessions at the start of a ne
 - **Verifier adapter.** The Antigravity seat runs through a small pass-through, `setup/agy_shim.py`. It answers the start
   handshake in time, because the server needs about 20 s to start, and fixes the working directory. It does not touch prompts
   or answers.
+- **72 of the Verifier's 737 model calls ran on the wrong model.** The adapter holds the first prompt until the session is ready
+  and then releases it together with the model choice. In 3 of 8 sessions the prompt won, so the first turn ran on Antigravity's
+  default, `gemini-4-neon`, and the seat went back to `gemini-helium` on the next turn. We found this in the token
+  records after the run. One verdict was written in such a turn: BLOCKED on `1fef1a6`, at 20:18. No PASS was. Nobody
+  changed the adapter during the run. The fix is to wait for the answer to the model choice before sending the prompt.
 - **Before the dispatch.** Each seat was woken once in a separate test room to confirm it had its mandate. Those sessions were
   wiped. At 17:45 the team detached a leftover test-room session of the Strategist from outside the room. The Strategist's
   first work item came at 22:47.
@@ -263,7 +266,8 @@ Four monthly subscriptions, $70 a month at list price. No pay-per-token API and 
 The plans are not billed per run, so there is no dollar figure for R7 alone. The plans are also used for our other work.
 
 Token counts come from each seat's own session store. Input excludes cache reads. `usage.json` holds the Codex and Claude Code
-seats, as `harness usage` counts them.
+seats, as `harness usage` counts them. The Verifier's row is summed by `setup/agy_usage.py` from Antigravity's conversation
+database, 737 calls. The database does not name its fields, so the script says how we read them.
 
 | Seat | Input | Output | Reasoning | Cache read |
 |---|---:|---:|---:|---:|
@@ -271,7 +275,7 @@ seats, as `harness usage` counts them.
 | Builder | 466,533 | 113,841 | 22,536 (part of output) | 146,811,124 |
 | Strategist | 150, plus 290,638 cache writes | 63,180 | not reported | 7,732,868 |
 | Reserve | 550,314 | 70,944 | 100,683 | 26,350,952 |
-| Verifier | not reported by Antigravity | | | |
+| Verifier | 6,948,393 | 734,669 | 227,529 (part of output) | 87,397,130 |
 
 ## Reproduce, and reuse for another problem
 

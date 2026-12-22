@@ -58,5 +58,5 @@ full list and every other disclosure are in [`FACTORY.md`](FACTORY.md#failures-a
 
 Builder and Strategist ran with a 400k-token context window and the Lead compacts at about 400k. The Builder was compacted in
 the middle of the stage 3 fix, from 359,833 to 95,213 tokens, and went on with the same task. The Verifier was compacted four
-times at around 500k. Work survives this because each seat keeps its state in `notes/state/` and starts every wake-up from that
+times at Antigravity's 256k limit. Work survives this because each seat keeps its state in `notes/state/` and starts every wake-up from that
 file and `git log`.
